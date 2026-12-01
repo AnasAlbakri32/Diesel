@@ -8,14 +8,15 @@ import { useData } from '../App.jsx';
 export default function BaseData({ arg }) {
   const [tab, setTab] = useState(arg?.tab || 'machine_types');
   return (
-    <Page title="البيانات الأساسية" sub="بيانات مشتركة تستخدمها كل الورش: أنواع الآليات وأصناف القطع والزبائن، مع إدارة الورش"
-      actions={<Tabs value={tab} onChange={setTab} items={[['machine_types', 'أنواع الآليات'], ['part_categories', 'أصناف القطع'], ['customers', 'الزبائن والمالكون'], ['workshops', 'الورش']]} />}>
-      {tab === 'customers' ? <Customers /> : tab === 'workshops' ? <Workshops /> : <Lookup key={tab} table={tab} />}
+    <Page title="البيانات الأساسية" sub="بيانات مشتركة تستخدمها كل الورش: أنواع الآليات وأصناف القطع والزبائن"
+      actions={<Tabs value={tab} onChange={setTab} items={[['machine_types', 'أنواع الآليات'], ['part_categories', 'أصناف القطع'], ['customers', 'الزبائن والمالكون']]} />}>
+      {tab === 'customers' ? <Customers /> : <Lookup key={tab} table={tab === 'workshops' ? 'machine_types' : tab} />}
     </Page>
   );
 }
 
-function Workshops() {
+/** إدارة الورش (تُعرض في الإعدادات) */
+export function Workshops() {
   const { workshops, ws, refresh, useWs } = useData();
   const { say, confirm } = useUI();
   const [edit, setEdit] = useState(null);

@@ -26,7 +26,10 @@ export default function Sales({ arg }) {
   const k0 = arg?.new === 'quote' || arg?.kind === 'quote' ? 'quote' : arg?.kind === 'return' ? 'return' : 'sale';
   const [kind, setKind] = useState(k0);
   const [q, setQ] = useState('');
-  const [list, reload] = useLoad(() => (kind === 'return' ? call('returns_list', { q }) : call('invoices_list', { f: { kind, q } })), [kind, q]);
+  const [pay, setPay] = useState('all');
+  const [raw, reload] = useLoad(() => (kind === 'return' ? call('returns_list', { q }) : call('invoices_list', { f: { kind, q } })), [kind, q]);
+  // فواتير البيع: المسددة بالكامل والمطلوبة
+  const list = kind === 'sale' ? raw?.filter((v) => pay === 'all' || (pay === 'due' ? v.due > 0.005 : v.due <= 0.005)) : raw;
   const [open, setOpen] = useState(arg?.open && k0 !== 'return' ? { id: arg.open, kind: k0 } : arg?.new ? { kind: k0 } : null);
   const [ret, setRet] = useState(arg?.open && k0 === 'return' ? { id: arg.open } : null);
   const [pick, setPick] = useState(false);
@@ -39,6 +42,7 @@ export default function Sales({ arg }) {
         : <button className="can-edit btn btn-main" onClick={() => setOpen({ kind })}><Plus size={17} />{kind === 'sale' ? 'فاتورة جديدة' : 'عرض أسعار جديد'}</button>}>
       <div className="flex gap-3 items-center">
         <Tabs value={kind} onChange={setKind} items={[['sale', 'فواتير البيع'], ['quote', 'عروض الأسعار'], ['return', 'الراجع']]} />
+        {kind === 'sale' && <Tabs value={pay} onChange={setPay} items={[['all', 'الكل'], ['due', `المطلوبة (${raw?.filter((v) => v.due > 0.005).length ?? 0})`], ['paid', `المسددة (${raw?.filter((v) => v.due <= 0.005).length ?? 0})`]]} />}
         <SearchBox value={q} onChange={setQ} placeholder="الرقم، الزبون، الآلية" />
       </div>
       <div className="box flex-1 min-h-0 overflow-auto">
@@ -72,7 +76,7 @@ export default function Sales({ arg }) {
                   {kind === 'quote' && <td>{v.valid_until && <span className={`tag ${v.valid_until < today() ? 'bg-bad/12 text-bad' : 'bg-good/12 text-good'}`}>{v.valid_until < today() ? 'منتهٍ' : 'ساري'} · {dmy(v.valid_until)}</span>}</td>}
                   <td className="num font-semibold">{money(v.total)}</td>
                   <td className={`can-profit num ${v.profit < 0 ? 'text-bad' : 'text-good'}`}>{money(v.profit)}</td>
-                  {kind === 'sale' && <td className={`num ${v.total - v.paid > 0 ? 'text-bad' : 'text-muted'}`}>{money(v.total - v.paid)}</td>}
+                  {kind === 'sale' && <td className="num">{v.due > 0.005 ? <span className="text-bad font-semibold">{money(v.due)}</span> : <span className="tag bg-good/12 text-good">مسددة</span>}</td>}
                 </tr>
               ))}
             </tbody>

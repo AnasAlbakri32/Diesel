@@ -291,7 +291,7 @@ const INV_PROFIT: &str = "((SELECT COALESCE(SUM(qty*(price-COALESCE(cost,0))),0)
 
 #[tauri::command]
 fn jobs_list(s: S, f: Value) -> R<Vec<Value>> {
-    rows(&lock(&s), &format!("SELECT j.id,j.no,j.date_in,j.date_out,j.status,j.complaint,j.total,j.paid, {JOB_PROFIT} profit, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name, c.name customer
+    rows(&lock(&s), &format!("SELECT j.id,j.no,j.date_in,j.date_out,j.status,j.complaint,j.total,j.paid, {JDUE} due, {JOB_PROFIT} profit, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name, c.name customer
         FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id)
         WHERE j.workshop_id=?4 AND (?1='' OR j.no LIKE '%'||?1||'%' OR m.name LIKE '%'||?1||'%' OR m.code LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%' OR j.complaint LIKE '%'||?1||'%')
         AND (?2=0 OR c.id=?2) AND (?3=0 OR j.machine_id=?3) ORDER BY j.date_in DESC, j.id DESC LIMIT 1000"),
@@ -380,7 +380,7 @@ fn job_delete(s: S, id: i64) -> R<()> {
 
 #[tauri::command]
 fn invoices_list(s: S, f: Value) -> R<Vec<Value>> {
-    rows(&lock(&s), &format!("SELECT v.id,v.no,v.kind,v.date,v.valid_until,v.total,v.paid, {INV_PROFIT} profit, c.name customer, m.name machine,
+    rows(&lock(&s), &format!("SELECT v.id,v.no,v.kind,v.date,v.valid_until,v.total,v.paid, {VDUE} due, {INV_PROFIT} profit, c.name customer, m.name machine,
         (SELECT COUNT(*) FROM invoice_items WHERE invoice_id=v.id) items
         FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id
         WHERE v.workshop_id=?3 AND v.kind=?1 AND (?2='' OR v.no LIKE '%'||?2||'%' OR c.name LIKE '%'||?2||'%' OR m.name LIKE '%'||?2||'%')
@@ -551,30 +551,38 @@ fn doc_notes(s: S, kind: String, id: i64, notes: String) -> R<()> {
 
 /* ---------- الكشوفات الرسمية: أدوات احتياطية ثم أجور عمل لزبون خلال فترة ---------- */
 
-/// سطور الكشف: المواد من فواتير البيع (وقطع الأوامر القديمة) وأجور العمل من أوامر الصيانة، مطروحاً منها الراجع
+/// المتبقي على المستند بعد المدفوع والراجع غير المعاد نقداً: صفر أو أقل يعني مسدداً بالكامل
+const VDUE: &str = "(v.total - v.paid - COALESCE((SELECT SUM(r.total-r.paid) FROM invoices r WHERE r.kind='return' AND r.ref_kind='sale' AND r.ref_id=v.id),0))";
+const JDUE: &str = "(j.total - j.paid - COALESCE((SELECT SUM(r.total-r.paid) FROM invoices r WHERE r.kind='return' AND r.ref_kind='job' AND r.ref_id=j.id),0))";
+
+/// سطور الكشف من الفواتير وأوامر الصيانة المطلوبة (غير المسددة) لزبون أو لآلية خلال فترة، مطروحاً منها الراجع
 #[tauri::command]
 fn statement_source(s: S, f: Value) -> R<Value> {
-    let c = lock(&s);
-    let p = params![id(&f, "customer_id"), q(&f, "from"), q(&f, "to"), id(&f, "machine_id"), ws(&s)];
+    stmt_source(&lock(&s), &f, ws(&s))
+}
+
+pub fn stmt_source(c: &Connection, f: &Value, w: i64) -> R<Value> {
+    let p = params![id(f, "customer_id"), q(f, "from"), q(f, "to"), id(f, "machine_id"), w];
     let ret = "(SELECT COALESCE(SUM(ri.qty),0) FROM invoice_items ri JOIN invoices r ON r.id=ri.invoice_id WHERE r.kind='return' AND ri.src_line=";
     let mach = "m.id machine_id, mt.name type_name, m.name machine, m.code machine_code, m.serial machine_serial, m.brand machine_brand, m.model machine_model, m.year machine_year, m.plate machine_plate";
-    let parts = rows(&c, &format!("SELECT * FROM (
-        SELECT 'i:'||i.id src, v.no doc, v.date, {mach}, i.name, i.origin, i.unit, i.qty - {ret}'i:'||i.id) qty, i.price
-          FROM invoice_items i JOIN invoices v ON v.id=i.invoice_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id
-          WHERE v.kind='sale' AND v.customer_id=?1 AND v.date BETWEEN ?2 AND ?3 AND (?4=0 OR v.machine_id=?4) AND v.workshop_id=?5
-        UNION ALL SELECT 'p:'||i.id, j.no, j.date_in, {mach}, i.name, p.brand, p.unit, i.qty - {ret}'p:'||i.id), i.price
-          FROM job_parts i JOIN jobs j ON j.id=i.job_id LEFT JOIN parts p ON p.id=i.part_id LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id
-          WHERE COALESCE(j.customer_id,m.customer_id)=?1 AND j.date_in BETWEEN ?2 AND ?3 AND (?4=0 OR j.machine_id=?4) AND j.workshop_id=?5)
+    let vw = format!("v.kind='sale' AND (?1=0 OR v.customer_id=?1) AND v.date BETWEEN ?2 AND ?3 AND (?4=0 OR v.machine_id=?4) AND v.workshop_id=?5 AND {VDUE}>0.005");
+    let jw = format!("(?1=0 OR COALESCE(j.customer_id,m.customer_id)=?1) AND j.date_in BETWEEN ?2 AND ?3 AND (?4=0 OR j.machine_id=?4) AND j.workshop_id=?5 AND {JDUE}>0.005");
+    let parts = rows(c, &format!("SELECT * FROM (
+        SELECT 'i:'||i.id src, 'sale:'||v.id dk, v.no doc, v.date, {mach}, i.name, i.origin, i.unit, i.qty - {ret}'i:'||i.id) qty, i.price
+          FROM invoice_items i JOIN invoices v ON v.id=i.invoice_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id WHERE {vw}
+        UNION ALL SELECT 'p:'||i.id, 'job:'||j.id, j.no, j.date_in, {mach}, i.name, p.brand, p.unit, i.qty - {ret}'p:'||i.id), i.price
+          FROM job_parts i JOIN jobs j ON j.id=i.job_id LEFT JOIN parts p ON p.id=i.part_id LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id WHERE {jw})
         WHERE qty>0 ORDER BY date, doc"), p)?;
-    let labor = rows(&c, &format!("SELECT 'l:'||l.id src, j.no doc, j.date_in date, {mach}, COALESCE(NULLIF(l.work,''),'أجور عمل') name, l.amount price, l.warranty
+    let labor = rows(c, &format!("SELECT 'l:'||l.id src, 'job:'||j.id dk, j.no doc, j.date_in date, {mach}, COALESCE(NULLIF(l.work,''),'أجور عمل') name, l.amount price, l.warranty
         FROM job_labor l JOIN jobs j ON j.id=l.job_id LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id
-        WHERE COALESCE(j.customer_id,m.customer_id)=?1 AND j.date_in BETWEEN ?2 AND ?3 AND (?4=0 OR j.machine_id=?4) AND j.workshop_id=?5
-          AND l.amount>0 AND {ret}'l:'||l.id)=0 ORDER BY j.date_in, j.no, l.id"), p)?;
-    // خصومات المستندات تظهر سطراً مستقلاً في كل قسم
-    let disc = one(&c, "SELECT
-        (SELECT COALESCE(SUM(discount),0) FROM invoices v WHERE v.kind='sale' AND v.customer_id=?1 AND v.date BETWEEN ?2 AND ?3 AND (?4=0 OR v.machine_id=?4) AND v.workshop_id=?5) parts,
-        (SELECT COALESCE(SUM(j.discount),0) FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id WHERE COALESCE(j.customer_id,m.customer_id)=?1 AND j.date_in BETWEEN ?2 AND ?3 AND (?4=0 OR j.machine_id=?4) AND j.workshop_id=?5) labor", p)?;
-    Ok(json!({ "parts": parts, "labor": labor, "discount": disc }))
+        WHERE {jw} AND l.amount>0 AND {ret}'l:'||l.id)=0 ORDER BY j.date_in, j.no, l.id"), p)?;
+    // المستندات المطلوبة مع ما سُدد منها جزئياً وخصوماتها
+    let docs = rows(c, &format!("SELECT 'sale:'||v.id dk, 'sale' kind, v.no doc, v.date, v.total, v.discount, v.total-{VDUE} settled, {VDUE} due, c.name customer, {mach}
+          FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id WHERE {vw}
+        UNION ALL SELECT 'job:'||j.id, 'job', j.no, j.date_in, j.total, j.discount, j.total-{JDUE}, {JDUE}, c.name, {mach}
+          FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) WHERE {jw}
+        ORDER BY 4, 3"), p)?;
+    Ok(json!({ "parts": parts, "labor": labor, "docs": docs }))
 }
 
 #[tauri::command]
@@ -1107,5 +1115,15 @@ mod tests {
         assert_eq!(num(&before["totals"]["profit"]) - num(&after["totals"]["profit"]), 10.0);
         report::run(&c, &json!({"kind":"labor","group":"month"})).unwrap();
         report::exec(&c, "2026-12-01".into(), "2026-12-31".into(), 0).unwrap();
+
+        // الكشف: الفاتورة 1 (45) عليها راجع 30 غير معاد نقداً فيبقى 15 مطلوباً؛ وتختفي إذا سُددت
+        c.execute("UPDATE invoices SET total=45 WHERE id=1", []).unwrap();
+        let x = stmt_source(&c, &json!({"customer_id":0,"machine_id":1,"from":"2026-01-01","to":"2026-12-31"}), 1).unwrap();
+        assert_eq!(x["docs"].as_array().unwrap().len(), 1);
+        assert_eq!(num(&x["docs"][0]["due"]), 15.0);
+        assert_eq!(num(&x["parts"][0]["qty"]), 1.0);
+        c.execute("UPDATE invoices SET paid=15 WHERE id=1", []).unwrap();
+        let x = stmt_source(&c, &json!({"customer_id":0,"machine_id":1,"from":"2026-01-01","to":"2026-12-31"}), 1).unwrap();
+        assert_eq!(x["docs"].as_array().unwrap().len(), 0);
     }
 }

@@ -10,16 +10,22 @@ export const ORD = ['أولاً', 'ثانياً', 'ثالثاً'];
 /** نصوص الخطاب الافتراضية؛ الحقول بين قوسين تُملأ عند العرض */
 export const LETTER = {
   subject: 'كشف بالأدوات الاحتياطية وأجور العمل',
-  intro: 'تحية طيبة…\nنرفق لكم طيّاً كشفاً بالأدوات الاحتياطية المجهزة وأجور العمل المنجزة لآلياتكم للفترة من {from} ولغاية {to}، والبالغ مجموعها الكلي ({total}) دينار عراقي فقط ({words})، راجين التفضل بالاطلاع والإيعاز بصرف المستحقات.',
+  intro: 'تحية طيبة…\nنرفق لكم طيّاً كشفاً بالأدوات الاحتياطية المجهزة وأجور العمل المنجزة {machines} للفترة من {from} ولغاية {to}، والبالغ المطلوب منها ({total}) دينار عراقي فقط ({words})، راجين التفضل بالاطلاع والإيعاز بصرف المستحقات.',
   outro: 'مع فائق الشكر والتقدير',
   sign_title: 'المدير المفوض',
 };
 
 export const sums = (data) => {
-  const parts = (data?.parts || []).reduce((a, x) => a + x.qty * x.price, 0) - (+data?.discount?.parts || 0);
-  const labor = (data?.labor || []).reduce((a, x) => a + +x.price, 0) - (+data?.discount?.labor || 0);
-  return { parts, labor, total: parts + labor };
+  const parts = (data?.parts || []).reduce((a, x) => a + (+x.qty || 0) * (+x.price || 0), 0) - (+data?.discount?.parts || 0);
+  const labor = (data?.labor || []).reduce((a, x) => a + (+x.price || 0), 0) - (+data?.discount?.labor || 0);
+  const settled = +data?.settled || 0;
+  return { parts, labor, total: parts + labor, settled, due: Math.max(0, parts + labor - settled) };
 };
+
+/** الآلية بكامل بياناتها في نص واحد */
+export const machineFull = (m) => [m.type_name, m.name, m.code && `رقم الآلية ${m.code}`, m.serial && `رقم الشاصي ${m.serial}`, m.brand && `صنع ${m.brand}`,
+  m.model && `موديل ${m.model}`, m.year && `سنة الصنع ${m.year}`, m.plate && `رقم اللوحة ${m.plate}`].filter(Boolean).join(' - ');
+const machinesPhrase = (list) => (!list?.length ? '' : list.length === 1 ? `للآلية (${machineFull(list[0])})` : `لآلياتكم: ${list.map((m, i) => `(${i + 1}) ${machineFull(m)}`).join('، ')}`);
 
 /**
  * الكشف بهيئة خطاب رسمي يحمل ترويسة النموذج المعتمد وألوانه وخطه:
@@ -34,7 +40,10 @@ export function StatementSheet({ d, s = {}, st, print }) {
   // تنسيق الكشف: الخط ونوعه وأحجامه وتباعد الأسطر
   const font = o.font || d.font, fs = o.size ?? 14, ts = o.tsize ?? 12.5, hs = o.hsize ?? 16, lh = o.lh ?? 2, fw = o.bold === false ? 500 : 600;
   const free = layoutOf(d) === 'free';
-  const v = { from: dmy(st.date_from), to: dmy(st.date_to), total: money(t.total), words: toWords(t.total), customer: st.customer || '' };
+  const showM = o.machines !== false;
+  const mp = showM ? machinesPhrase(data.machines) : '';
+  const v = { from: dmy(st.date_from), to: dmy(st.date_to), total: money(t.due), words: toWords(t.due), customer: st.customer || '', machines: mp || (showM ? '' : 'لآلياتكم') };
+  // نص قديم بلا الحقل {machines}: تُذكر بيانات الآلية في فقرة مستقلة ضمن النص
   const fill = (x) => (x || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
   const machines = new Set([...data.parts, ...data.labor].map((x) => x.machine).filter(Boolean));
   const showMach = o.machine ?? machines.size > 1;
@@ -99,8 +108,10 @@ export function StatementSheet({ d, s = {}, st, print }) {
           <div style={{ textAlign: 'center', fontSize: hs + 0.5, fontWeight: 800, margin: '14px 0 10px' }}>
             م / <span style={{ borderBottom: `2px solid ${S}`, paddingBottom: 2 }}>{fill(st.subject)}</span>
           </div>
-          {o.machines !== false && (data.machines || []).length > 0 && <Machines list={data.machines} P={P} ts={ts} fw={fw} />}
-          <div style={{ fontSize: fs + 0.5, fontWeight: fw, lineHeight: lh, textAlign: o.justify === false ? 'right' : 'justify', whiteSpace: 'pre-wrap' }}>{fill(st.intro)}</div>
+          <div style={{ fontSize: fs + 0.5, fontWeight: fw, lineHeight: lh, textAlign: o.justify === false ? 'right' : 'justify', whiteSpace: 'pre-wrap' }}>
+            {fill(st.intro).replace(/ {2,}/g, ' ')}
+            {mp && !(st.intro || '').includes('{machines}') && <div>وذلك عن الأعمال والمواد المجهزة {mp}.</div>}
+          </div>
 
           {data.parts.length > 0 && <>
             {title('الأدوات الاحتياطية')}
@@ -136,10 +147,15 @@ export function StatementSheet({ d, s = {}, st, print }) {
             </table>
           </>}
 
-          <div style={{ display: 'flex', border: `1.8px solid ${P}`, borderRadius: 8, overflow: 'hidden', marginTop: 14, breakInside: 'avoid' }}>
-            <div style={{ background: P, color: '#fff', padding: '7px 16px', fontWeight: 800, fontSize: 15, display: 'flex', alignItems: 'center' }}>المجموع الكلي</div>
-            <div style={{ flex: 1, padding: '7px 14px', fontWeight: 700, fontSize: 14, display: 'flex', alignItems: 'center' }}>{toWords(t.total)} فقط لا غير</div>
-            <div style={{ padding: '7px 16px', fontWeight: 800, fontSize: 17, borderRight: `1.8px solid ${P}`, display: 'flex', alignItems: 'center' }}>{money(t.total)}</div>
+          {t.settled > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 28, marginTop: 12, fontSize: fs, fontWeight: 700 }}>
+              <span>مجموع الكشف: {money(t.total)}</span><span>المسدد سابقاً: {money(t.settled)}</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', border: `1.8px solid ${P}`, borderRadius: 8, overflow: 'hidden', marginTop: t.settled > 0 ? 6 : 14, breakInside: 'avoid' }}>
+            <div style={{ background: P, color: '#fff', padding: '7px 16px', fontWeight: 800, fontSize: fs + 1, display: 'flex', alignItems: 'center' }}>{t.settled > 0 ? 'المبلغ المطلوب' : 'المجموع الكلي'}</div>
+            <div style={{ flex: 1, padding: '7px 14px', fontWeight: 700, fontSize: fs, display: 'flex', alignItems: 'center' }}>{toWords(t.due)} فقط لا غير</div>
+            <div style={{ padding: '7px 16px', fontWeight: 800, fontSize: fs + 3, borderRight: `1.8px solid ${P}`, display: 'flex', alignItems: 'center' }}>{money(t.due)}</div>
           </div>
 
           {st.outro && <div style={{ textAlign: 'center', fontSize: fs + 1, fontWeight: 700, marginTop: 18 }}>{fill(st.outro)}</div>}
@@ -166,24 +182,3 @@ export function StatementSheet({ d, s = {}, st, print }) {
   );
 }
 
-/** بيانات الآلية (أو الآليات) كاملة ضمن كليشة الكشف؛ تظهر الأعمدة التي فيها بيانات فقط */
-const MCOLS = [['type_name', 'نوع الآلية'], ['name', 'اسم الآلية'], ['code', 'رقم الآلية'], ['serial', 'رقم الشاصي'], ['brand', 'الشركة المصنعة'], ['model', 'الموديل'], ['year', 'سنة الصنع'], ['plate', 'رقم اللوحة']];
-
-function Machines({ list, P, ts, fw }) {
-  const cols = MCOLS.filter(([k]) => list.some((m) => m[k]));
-  if (!cols.length) return null;
-  const cell = { border: '1px solid #555', padding: '4px 6px', fontSize: ts, textAlign: 'center' };
-  return (
-    <div style={{ margin: '4px 0 12px', breakInside: 'avoid' }}>
-      <div style={{ fontWeight: 800, color: P, marginBottom: 4, fontSize: ts + 1 }}>{list.length > 1 ? 'بيانات الآليات' : 'بيانات الآلية'}</div>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead><tr>{list.length > 1 && <th style={{ ...cell, background: `${P}18`, fontWeight: 800, width: '5%' }}>ت</th>}
-          {cols.map(([k, l]) => <th key={k} style={{ ...cell, background: `${P}18`, fontWeight: 800 }}>{l}</th>)}</tr></thead>
-        <tbody>{list.map((m, i) => (
-          <tr key={i}>{list.length > 1 && <td style={{ ...cell, fontWeight: fw }}>{i + 1}</td>}
-            {cols.map(([k]) => <td key={k} style={{ ...cell, fontWeight: fw, direction: ['serial', 'plate', 'code', 'model'].includes(k) ? 'ltr' : undefined }}>{m[k] || '—'}</td>)}</tr>
-        ))}</tbody>
-      </table>
-    </div>
-  );
-}

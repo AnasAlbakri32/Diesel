@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, Wrench, Printer, Trash2, UserRound, Truck, ChevronRight, Phone, Undo2, Search, X, Hammer, ShieldCheck, FileDown } from 'lucide-react';
-import { Page, SearchBox, Modal, Field, Input, Area, Empty, Phones, phonesOf, phonesText, useLoad, useUI } from '../components/ui.jsx';
+import { Page, SearchBox, Modal, Field, Input, Area, Empty, Tabs, Phones, phonesOf, phonesText, useLoad, useUI } from '../components/ui.jsx';
 import { WarrantyInput } from '../components/Warranty.jsx';
 import { ReturnEditor } from '../components/Returns.jsx';
 import { wText } from '../lib/warranty.js';
@@ -12,13 +12,19 @@ import { useData } from '../App.jsx';
 
 export default function Jobs({ arg }) {
   const [q, setQ] = useState('');
-  const [list, reload] = useLoad(() => call('jobs_list', { f: { q } }), [q]);
+  const [pay, setPay] = useState('all');
+  const [all, reload] = useLoad(() => call('jobs_list', { f: { q } }), [q]);
+  // المسددة بالكامل: لا متبقٍ عليها بعد المدفوع والراجع؛ وغيرها مطلوبة
+  const list = all?.filter((j) => pay === 'all' || (pay === 'due' ? j.due > 0.005 : j.due <= 0.005));
   const [open, setOpen] = useState(arg?.open ? { id: arg.open } : arg?.new ? { customer_id: arg.customer_id, machine_id: arg.machine_id } : null);
 
   return (
     <Page title="أوامر الصيانة" sub="اختر الزبون ثم آليته، وسجّل العطل وأعمال التصليح وضمانها"
       actions={<button className="can-edit btn btn-main" onClick={() => setOpen({})}><Plus size={17} />أمر صيانة جديد</button>}>
-      <SearchBox value={q} onChange={setQ} placeholder="رقم الأمر، الزبون، الآلية، العطل" />
+      <div className="flex gap-3 items-center">
+        <Tabs value={pay} onChange={setPay} items={[['all', `الكل (${all?.length ?? 0})`], ['due', `المطلوبة (${all?.filter((j) => j.due > 0.005).length ?? 0})`], ['paid', `المسددة (${all?.filter((j) => j.due <= 0.005).length ?? 0})`]]} />
+        <SearchBox value={q} onChange={setQ} placeholder="رقم الأمر، الزبون، الآلية، العطل" />
+      </div>
       <div className="box flex-1 min-h-0 overflow-auto">
         {list?.length === 0 ? <Empty icon={Wrench} text="لا توجد أوامر صيانة" action={<button className="btn" onClick={() => setOpen({})}>فتح أمر صيانة</button>} /> : (
           <table className="grid-t">
@@ -34,7 +40,7 @@ export default function Jobs({ arg }) {
                   <td className="max-w-64 truncate">{j.complaint}</td>
                   <td className="num font-semibold">{money(j.total)}</td>
                   <td className={`can-profit num ${j.profit < 0 ? 'text-bad' : 'text-good'}`}>{money(j.profit)}</td>
-                  <td className={`num ${j.total - j.paid > 0 ? 'text-bad' : 'text-muted'}`}>{money(j.total - j.paid)}</td>
+                  <td className="num">{j.due > 0.005 ? <span className="text-bad font-semibold">{money(j.due)}</span> : <span className="tag bg-good/12 text-good">مسددة</span>}</td>
                 </tr>
               ))}
             </tbody>

@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutGrid, Truck, Cog, Wrench, ReceiptText, FileSpreadsheet, Database, Settings, HardHat, Palette, ChevronDown, Check, Building2, Wallet, Users, LogOut, KeyRound, ScrollText } from 'lucide-react';
+import { LayoutGrid, Truck, Cog, Wrench, ReceiptText, FileSpreadsheet, Database, Settings, HardHat, Palette, ChevronDown, Check, Building2, Wallet, Users, LogOut, KeyRound, ScrollText, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import { UIProvider, phonesText, Modal, Field, useUI } from './components/ui.jsx';
 import { Splash, Login, WorkshopPick } from './components/Gate.jsx';
 import { call } from './lib/api.js';
@@ -29,6 +29,15 @@ const pages = {
   settings: { label: 'الإعدادات', icon: Settings, C: lazy(() => import('./pages/SettingsPage.jsx')), min: 2 },
   users: { label: 'المستخدمون', icon: Users, C: lazy(() => import('./pages/Users.jsx')), admin: true },
 };
+
+// تصنيف أقسام القائمة الجانبية
+const GROUPS = [
+  ['', ['home']],
+  ['العمليات اليومية', ['jobs', 'sales', 'statements']],
+  ['السجلات', ['machines', 'parts', 'base']],
+  ['المالية والتقارير', ['workers', 'expenses', 'reports']],
+  ['النظام', ['designer', 'settings', 'users']],
+];
 
 const DataCtx = createContext(null);
 export const useData = () => useContext(DataCtx);
@@ -69,6 +78,15 @@ function Main({ user, can, logout }) {
   const [pwd, setPwd] = useState(false);
   const [opening, setOpening] = useState(true);
   const wsRef = useRef(savedWs());
+  // القائمة الجانبية: مصغرة (أيقونات فقط) أو كاملة، والمجموعات المطوية تُحفظ للمستخدم
+  const [mini, setMini] = useState(() => { try { return localStorage.getItem('side-mini') === '1'; } catch { return false; } });
+  const [fold, setFold] = useState(() => { try { return JSON.parse(localStorage.getItem('side-fold')) || []; } catch { return []; } });
+  const toggleMini = () => setMini((m) => { try { localStorage.setItem('side-mini', m ? '0' : '1'); } catch {} return !m; });
+  const toggleFold = (g) => setFold((f) => { const n = f.includes(g) ? f.filter((x) => x !== g) : [...f, g]; try { localStorage.setItem('side-fold', JSON.stringify(n)); } catch {} return n; });
+  useEffect(() => {
+    const k = (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleMini(); } };
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
+  }, []);
 
   const refresh = useCallback(async () => {
     const all = await call('workshops_list');
@@ -113,50 +131,71 @@ function Main({ user, can, logout }) {
   return (
     <DataCtx.Provider value={{ ...d, refresh, go, useWs, user, can }}>
       <div className="h-full flex fade-in">
-        <aside className="side shrink-0 border-l border-line flex flex-col">
+        <aside className="side shrink-0 border-l border-line flex flex-col transition-[width] duration-200" style={mini ? { width: 64 } : undefined}>
           <div className="relative px-2 pt-2.5 pb-2">
-            <button onClick={() => setMenu(menu === 'ws' ? null : 'ws')} className="w-full flex items-center gap-3 p-2 rounded-box side-hover transition text-right">
+            <button onClick={() => setMenu(menu === 'ws' ? null : 'ws')} title={d.ws.name} className={`w-full flex items-center gap-3 p-2 rounded-box side-hover transition text-right ${mini ? 'justify-center !p-1' : ''}`}>
               {d.ws.logo
                 ? <img src={d.ws.logo} alt="" className="w-10 h-10 rounded-ctl object-cover shrink-0" />
                 : <span className="w-10 h-10 shrink-0 rounded-ctl bg-accent text-accent-ink grid place-items-center"><Cog size={22} /></span>}
-              <span className="min-w-0 flex-1">
-                <span className="block font-bold leading-tight truncate head">{d.ws.name}</span>
-                <span className="block text-[12px] text-muted">{d.workshops.length > 1 ? `ورشة ${d.workshops.findIndex((w) => w.id === d.ws.id) + 1} من ${d.workshops.length}` : 'صيانة الآليات الثقيلة'}</span>
-              </span>
-              <ChevronDown size={16} className={`text-muted transition ${menu === 'ws' ? 'rotate-180' : ''}`} />
+              {!mini && <>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold leading-tight truncate head">{d.ws.name}</span>
+                  <span className="block text-[12px] text-muted">{d.workshops.length > 1 ? `ورشة ${d.workshops.findIndex((w) => w.id === d.ws.id) + 1} من ${d.workshops.length}` : 'صيانة الآليات الثقيلة'}</span>
+                </span>
+                <ChevronDown size={16} className={`text-muted transition ${menu === 'ws' ? 'rotate-180' : ''}`} />
+              </>}
             </button>
             {menu === 'ws' && (
-              <div className="absolute z-30 top-full inset-x-3 box !bg-raise p-1.5 pop">
+              <div className={`absolute z-30 top-full box !bg-raise p-1.5 pop ${mini ? 'right-2 w-60' : 'inset-x-3'}`}>
                 {d.workshops.map((w) => (
                   <button key={w.id} onClick={() => useWs(w.id)} className="w-full flex items-center gap-2 px-3 h-10 rounded-ctl hover:bg-soft text-right">
                     <Building2 size={16} className="text-muted" /><span className="flex-1 truncate">{w.name}</span>{w.id === d.ws.id && <Check size={16} className="text-accent" />}
                   </button>
                 ))}
-                {can('base', 2) && <button onClick={() => { setMenu(null); go('base', { k: Date.now(), tab: 'workshops' }); }} className="w-full px-3 h-9 mt-1 border-t border-line text-accent text-[13px] text-right">إدارة الورش</button>}
+                {can('settings', 2) && <button onClick={() => { setMenu(null); go('settings', { k: Date.now(), tab: 'workshops' }); }} className="w-full px-3 h-9 mt-1 border-t border-line text-accent text-[13px] text-right">إدارة الورش</button>}
               </div>
             )}
           </div>
-          <nav className="flex-1 px-2 flex flex-col gap-px overflow-auto">
-            {Object.entries(pages).filter(([id]) => allowedPage(id)).map(([id, p]) => {
-              const on = page.id === id;
+          <nav className="flex-1 px-2 flex flex-col gap-px overflow-auto pb-2">
+            {GROUPS.map(([g, ids]) => {
+              const list = ids.filter((id) => pages[id] && allowedPage(id));
+              if (!list.length) return null;
+              const shut = g && fold.includes(g) && !list.includes(page.id);
               return (
-                <button key={id} onClick={() => go(id)}
-                  className={`relative flex items-center gap-2.5 h-[34px] shrink-0 px-3 rounded-ctl text-right text-[13.5px] transition ${on ? 'bg-raise text-ink font-semibold shadow-sm' : 'opacity-75 hover:opacity-100 side-hover'}`}>
-                  {on && <span className="absolute right-0 top-2 bottom-2 w-[3px] rounded-full bg-accent" />}
-                  <p.icon size={18} strokeWidth={on ? 2 : 1.7} className={on ? 'text-accent' : ''} />
-                  {p.label}
-                </button>
+                <div key={g || 'top'} className="flex flex-col gap-px">
+                  {g && (mini ? <span className="h-px bg-line mx-2 my-2" /> : (
+                    <button onClick={() => toggleFold(g)} className="flex items-center gap-1 px-3 pt-3 pb-1 text-[11.5px] font-semibold text-muted hover:text-ink tracking-wide">
+                      <span className="flex-1 text-right">{g}</span><ChevronDown size={13} className={`transition ${shut ? 'rotate-90' : ''}`} />
+                    </button>
+                  ))}
+                  {!shut && list.map((id) => {
+                    const p = pages[id];
+                    const on = page.id === id;
+                    return (
+                      <button key={id} onClick={() => go(id)} title={mini ? p.label : undefined}
+                        className={`relative flex items-center gap-2.5 h-[34px] shrink-0 rounded-ctl text-right text-[13.5px] transition ${mini ? 'justify-center px-0' : 'px-3'}
+                          ${on ? 'bg-accent/15 text-accent font-bold shadow-sm ring-1 ring-accent/25' : 'opacity-80 hover:opacity-100 side-hover'}`}>
+                        {on && <span className="absolute right-0 top-1.5 bottom-1.5 w-[4px] rounded-full bg-accent" />}
+                        <p.icon size={18} strokeWidth={on ? 2.2 : 1.7} className={on ? 'text-accent' : ''} />
+                        {!mini && p.label}
+                      </button>
+                    );
+                  })}
+                </div>
               );
             })}
           </nav>
-          <div className="relative border-t border-line p-2">
-            <button onClick={() => setMenu(menu === 'user' ? null : 'user')} className="w-full flex items-center gap-3 p-1.5 rounded-box side-hover text-right">
+          <div className="relative border-t border-line p-2 flex flex-col gap-1">
+            <button onClick={() => setMenu(menu === 'user' ? null : 'user')} title={user.name} className={`w-full flex items-center gap-3 p-1.5 rounded-box side-hover text-right ${mini ? 'justify-center' : ''}`}>
               <span className="w-9 h-9 rounded-full grid place-items-center text-white font-bold head shrink-0" style={{ background: user.color || 'var(--accent)' }}>{user.name.trim()[0]}</span>
-              <span className="min-w-0 flex-1"><span className="block font-semibold text-[13.5px] truncate">{user.name}</span>
-                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.10.0</span></span>
+              {!mini && <span className="min-w-0 flex-1"><span className="block font-semibold text-[13.5px] truncate">{user.name}</span>
+                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.11.0</span></span>}
+            </button>
+            <button onClick={toggleMini} title={mini ? 'فتح القائمة (Ctrl+B)' : 'غلق القائمة (Ctrl+B)'} className={`flex items-center gap-2 h-8 rounded-ctl side-hover text-[12.5px] opacity-75 hover:opacity-100 ${mini ? 'justify-center' : 'px-3'}`}>
+              {mini ? <PanelRightOpen size={17} /> : <><PanelRightClose size={17} />غلق القائمة</>}
             </button>
             {menu === 'user' && (
-              <div className="absolute z-30 bottom-full mb-1 inset-x-3 box !bg-raise p-1.5 pop">
+              <div className={`absolute z-30 bottom-full mb-1 box !bg-raise p-1.5 pop ${mini ? 'right-2 w-56' : 'inset-x-3'}`}>
                 <button onClick={() => { setMenu(null); setPwd(true); }} className="w-full flex items-center gap-2 px-3 h-10 rounded-ctl hover:bg-soft text-right"><KeyRound size={16} />تغيير كلمة المرور</button>
                 <button onClick={logout} className="w-full flex items-center gap-2 px-3 h-10 rounded-ctl hover:bg-soft text-right text-bad"><LogOut size={16} />تسجيل الخروج</button>
               </div>

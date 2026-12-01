@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Check, DatabaseBackup, Upload, ImagePlus, Sparkles } from 'lucide-react';
 import Appearance from '../components/Appearance.jsx';
-import { Page, Field, Input, Area, Phones, useUI } from '../components/ui.jsx';
+import { Page, Field, Input, Area, Phones, Tabs, useUI } from '../components/ui.jsx';
+import { Workshops } from './BaseData.jsx';
 import { call, pickSave, pickOpen } from '../lib/api.js';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme.js';
 import { today } from '../lib/fmt.js';
 import { useData, savedZoom, fitScreen } from '../App.jsx';
 
-export default function SettingsPage() {
-  const { ws, refresh } = useData();
+export default function SettingsPage({ arg }) {
+  const [tab, setTab] = useState(arg?.tab === 'workshops' ? 'workshops' : 'current');
+  const { ws, refresh, workshops } = useData();
   const { say, confirm } = useUI();
   const [s, setS] = useState(ws);
   const [look, setLook] = useState(() => { try { return { theme: 'warm', accent: 'a', bg: 'charcoal', ...savedTheme(), ...JSON.parse(ws.theme || '{}') }; } catch { return { theme: 'warm', accent: 'a', ...savedTheme() }; } });
@@ -58,8 +60,9 @@ export default function SettingsPage() {
   };
 
   return (
-    <Page title="الإعدادات" sub="بيانات الورشة الحالية التي تظهر في المطبوعات، والمظهر، والنسخ الاحتياطي">
-      <div className="overflow-auto -mx-2 px-2 grid grid-cols-2 gap-3 items-start">
+    <Page title="الإعدادات" sub="بيانات الورشة الحالية والمظهر والنسخ الاحتياطي، وإدارة الورش"
+      actions={<Tabs value={tab} onChange={setTab} items={[['current', 'الورشة الحالية والمظهر'], ['workshops', `إدارة الورش (${workshops.length})`]]} />}>
+      {tab === 'workshops' ? <Workshops /> : <div className="overflow-auto -mx-2 px-2 grid grid-cols-2 gap-3 items-start">
         <section className="box p-4 flex flex-col gap-3">
           <h3 className="font-bold">بيانات الورشة الحالية</h3>
           <div className="flex gap-3 items-center">
@@ -154,7 +157,7 @@ export default function SettingsPage() {
             {path && <p className="text-[12px] text-muted mt-4 selectable" dir="ltr">{path}</p>}
           </section>
         </div>
-      </div>
+      </div>}
       {custom && <Appearance look={look} onClose={() => setCustom(false)} onSave={(c) => { choose({ custom: c }); setCustom(false); say('حُفظ تخصيص الواجهة لهذه الورشة'); }} />}
     </Page>
   );
