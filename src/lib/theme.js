@@ -31,3 +31,13 @@ export async function applyTheme({ theme = 'warm', accent = 'a', bg = 'charcoal'
 export function savedTheme() {
   try { return JSON.parse(localStorage.getItem('theme')) || {}; } catch { return {}; }
 }
+
+// خطوط نماذج الفواتير تُحمَّل عند الطباعة أو التصميم فقط
+const designFonts = {
+  Cairo: () => Promise.all([import('@fontsource/cairo/arabic-600.css'), import('@fontsource/cairo/arabic-700.css'), import('@fontsource/cairo/arabic-800.css'), import('@fontsource/cairo/latin-700.css')]),
+  Tajawal: () => Promise.all([import('@fontsource/tajawal/500.css'), import('@fontsource/tajawal/700.css'), import('@fontsource/tajawal/800.css')]),
+  'IBM Plex Sans Arabic': () => Promise.all([import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css')]),
+  'Readex Pro': () => Promise.all([import('@fontsource/readex-pro/arabic-500.css'), import('@fontsource/readex-pro/arabic-600.css'), import('@fontsource/readex-pro/arabic-700.css')]),
+};
+export const FONTS = Object.keys(designFonts);
+export const loadFont = (f) => (designFonts[f] ? designFonts[f]().then(() => document.fonts.ready).catch(() => {}) : Promise.resolve());

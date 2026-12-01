@@ -53,6 +53,13 @@ CREATE TABLE IF NOT EXISTS invoices(
 CREATE TABLE IF NOT EXISTS invoice_items(
   id INTEGER PRIMARY KEY, invoice_id INTEGER REFERENCES invoices(id) ON DELETE CASCADE,
   part_id INTEGER REFERENCES parts(id) ON DELETE SET NULL, code TEXT, name TEXT, qty REAL, price REAL);
+CREATE TABLE IF NOT EXISTS workers(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, craft TEXT,
+  wage_type TEXT DEFAULT 'daily', rate REAL DEFAULT 0, active INTEGER DEFAULT 1, notes TEXT);
+CREATE TABLE IF NOT EXISTS worker_entries(
+  id INTEGER PRIMARY KEY, worker_id INTEGER REFERENCES workers(id) ON DELETE CASCADE,
+  date TEXT, kind TEXT, days REAL, amount REAL, notes TEXT);
+CREATE INDEX IF NOT EXISTS ix_went ON worker_entries(worker_id, date);
 CREATE INDEX IF NOT EXISTS ix_parts_cat ON parts(category_id);
 CREATE INDEX IF NOT EXISTS ix_mach_type ON machines(type_id);
 CREATE INDEX IF NOT EXISTS ix_jobs_mach ON jobs(machine_id);
@@ -63,7 +70,8 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
     let c = Connection::open(path).map_err(e)?;
     c.execute_batch(SCHEMA).map_err(e)?;
     // أعمدة أُضيفت بعد الإصدار الأول
-    for (t, col, ty) in [("invoice_items", "origin", "TEXT"), ("invoice_items", "unit", "TEXT"), ("jobs", "customer_id", "INTEGER")] {
+    for (t, col, ty) in [("invoice_items", "origin", "TEXT"), ("invoice_items", "unit", "TEXT"), ("jobs", "customer_id", "INTEGER"),
+        ("invoice_items", "cost", "REAL"), ("job_parts", "cost", "REAL"), ("machines", "image", "TEXT")] {
         let has = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{t}') WHERE name='{col}'")).and_then(|mut s| s.exists([])).map_err(e)?;
         if !has { c.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {col} {ty}")).map_err(e)?; }
     }

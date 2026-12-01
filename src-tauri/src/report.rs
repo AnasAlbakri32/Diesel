@@ -63,6 +63,42 @@ fn spec(kind: &str, g: &str) -> R<(String, Vec<Col>, &'static str)> {
                   ("qty", "الرصيد", 'n'), ("cost", "سعر الكلفة", 'n'), ("price", "سعر البيع", 'n'), ("amount", "قيمة الرصيد", 'm')],
              "قائمة أسعار قطع الغيار")
         }
+        "profit" => {
+            let g = match g { "machine" => "machine", "machine_type" => "mtype", "customer" => "customer", "source" => "src", _ => "'الكل'" };
+            let jc = "COALESCE(j.customer_id,m.customer_id)";
+            let base = |src: &str, cust: &str| format!("{CUST} customer, {MACHINE} machine, {MTYPE} mtype, '{src}' src {jm_like}", jm_like = format!(
+                "FROM %T% LEFT JOIN machines m ON m.id=%M% LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id={cust}"));
+            let jb = base("صيانة", jc);
+            let vb = base("بيع", "v.customer_id");
+            (format!("SELECT {g} grp, * FROM (
+                SELECT j.date_in date, j.no, i.name details, i.qty*i.price revenue, i.qty*COALESCE(i.cost,0) cost, i.qty*(i.price-COALESCE(i.cost,0)) profit, {p1}
+                  WHERE j.date_in BETWEEN ?1 AND ?2
+                UNION ALL SELECT j.date_in, j.no, l.work, l.amount, 0, l.amount, {p2} WHERE j.date_in BETWEEN ?1 AND ?2
+                UNION ALL SELECT j.date_in, j.no, 'خصم', -j.discount, 0, -j.discount, {p3} WHERE j.discount>0 AND j.date_in BETWEEN ?1 AND ?2
+                UNION ALL SELECT v.date, v.no, i.name, i.qty*i.price, i.qty*COALESCE(i.cost,0), i.qty*(i.price-COALESCE(i.cost,0)), {p4}
+                  WHERE v.kind='sale' AND v.date BETWEEN ?1 AND ?2
+                UNION ALL SELECT v.date, v.no, 'خصم', -v.discount, 0, -v.discount, {p5} WHERE v.kind='sale' AND v.discount>0 AND v.date BETWEEN ?1 AND ?2
+              ) ORDER BY grp, date, no",
+                p1 = jb.replace("%T%", "job_parts i JOIN jobs j ON j.id=i.job_id").replace("%M%", "j.machine_id"),
+                p2 = jb.replace("%T%", "job_labor l JOIN jobs j ON j.id=l.job_id").replace("%M%", "j.machine_id"),
+                p3 = jb.replace("%T%", "jobs j").replace("%M%", "j.machine_id"),
+                p4 = vb.replace("%T%", "invoice_items i JOIN invoices v ON v.id=i.invoice_id").replace("%M%", "v.machine_id"),
+                p5 = vb.replace("%T%", "invoices v").replace("%M%", "v.machine_id")),
+             vec![("date", "التاريخ", 't'), ("no", "المستند", 't'), ("src", "المصدر", 't'), ("customer", "الزبون / المالك", 't'), ("machine", "الآلية", 't'),
+                  ("details", "التفاصيل", 't'), ("revenue", "الإيراد", 'm'), ("cost", "سعر الشراء", 'm'), ("profit", "صافي الربح", 'm')],
+             "صافي الأرباح")
+        }
+        "wages" => {
+            let g = if g == "worker" { "w.name" } else { "'الكل'" };
+            (format!("SELECT {g} grp, e.date, w.name worker, CASE e.kind WHEN 'earn' THEN 'استحقاق' WHEN 'bonus' THEN 'مكافأة' WHEN 'pay' THEN 'صرف'
+                WHEN 'advance' THEN 'سلفة' ELSE 'خصم' END kind, e.days,
+                CASE WHEN e.kind IN ('earn','bonus') THEN e.amount ELSE 0 END due, CASE WHEN e.kind IN ('pay','advance') THEN e.amount ELSE 0 END paid,
+                CASE WHEN e.kind='deduct' THEN e.amount ELSE 0 END deduct, e.notes
+                FROM worker_entries e JOIN workers w ON w.id=e.worker_id WHERE e.date BETWEEN ?1 AND ?2 ORDER BY grp, e.date, e.id"),
+             vec![("date", "التاريخ", 't'), ("worker", "العامل", 't'), ("kind", "الحركة", 't'), ("days", "الأيام", 'n'),
+                  ("due", "المستحق", 'm'), ("paid", "المصروف", 'm'), ("deduct", "الخصم", 'm'), ("notes", "ملاحظات", 't')],
+             "أجور العمال")
+        }
         _ => return Err("نوع تقرير غير معروف".into()),
     })
 }

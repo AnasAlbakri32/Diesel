@@ -1,5 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
+import { InvoiceSheet, toDoc } from './Invoice.jsx';
+import { activeDesign } from '../lib/designs.js';
+import { loadFont } from '../lib/theme.js';
 
 /** يرسم المستند في عنصر مؤقت ويطبعه ثم يزيله من الذاكرة */
 export function printDoc(node) {
@@ -11,6 +14,17 @@ export function printDoc(node) {
   const done = () => { root.unmount(); el.remove(); removeEventListener('afterprint', done); };
   addEventListener('afterprint', done);
   setTimeout(() => window.print(), 60);
+}
+
+/** طباعة فاتورة أو أمر صيانة بالنموذج المختار في «تصميم الفواتير» */
+export async function printInvoice(settings, data) {
+  const d = activeDesign(settings);
+  await loadFont(d.font);
+  const page = d.paper === 'A5' ? 'A5' : 'A4';
+  printDoc(<>
+    <style>{`@page { size: ${page}; margin: 0; }`}</style>
+    <InvoiceSheet d={d} s={settings} doc={toDoc(data)} print />
+  </>);
 }
 
 const c = { line: '#d9d4cc', soft: '#f4f1ec', muted: '#6b6560' };

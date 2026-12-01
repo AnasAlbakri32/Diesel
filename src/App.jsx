@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useState } from 'react';
-import { LayoutGrid, Truck, Cog, Wrench, ReceiptText, FileSpreadsheet, Database, Settings } from 'lucide-react';
+import { LayoutGrid, Truck, Cog, Wrench, ReceiptText, FileSpreadsheet, Database, Settings, HardHat, Palette } from 'lucide-react';
 import { UIProvider } from './components/ui.jsx';
 import { call } from './lib/api.js';
 
@@ -10,7 +10,9 @@ const pages = {
   sales: { label: 'المبيعات', icon: ReceiptText, C: lazy(() => import('./pages/Sales.jsx')) },
   machines: { label: 'الآليات', icon: Truck, C: lazy(() => import('./pages/Machines.jsx')) },
   parts: { label: 'قطع الغيار', icon: Cog, C: lazy(() => import('./pages/Parts.jsx')) },
+  workers: { label: 'أجور العمال', icon: HardHat, C: lazy(() => import('./pages/Workers.jsx')) },
   reports: { label: 'التقارير', icon: FileSpreadsheet, C: lazy(() => import('./pages/Reports.jsx')) },
+  designer: { label: 'تصميم الفواتير', icon: Palette, C: lazy(() => import('./pages/Designer.jsx')) },
   base: { label: 'البيانات الأساسية', icon: Database, C: lazy(() => import('./pages/BaseData.jsx')) },
   settings: { label: 'الإعدادات', icon: Settings, C: lazy(() => import('./pages/SettingsPage.jsx')) },
 };
@@ -62,7 +64,7 @@ export default function App() {
                 );
               })}
             </nav>
-            <div className="px-5 py-4 text-[11.5px] text-muted border-t border-line">الإصدار 1.1.0</div>
+            <div className="px-5 py-4 text-[11.5px] text-muted border-t border-line">الإصدار 1.2.0</div>
           </aside>
           <main className="flex-1 min-w-0 overflow-hidden">
             <Suspense fallback={null}>

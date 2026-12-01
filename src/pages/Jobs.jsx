@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Plus, Wrench, Printer, Trash2, UserRound, Truck, ChevronRight, Phone } from 'lucide-react';
 import { Page, SearchBox, Modal, Field, Input, Area, Empty, useLoad, useUI } from '../components/ui.jsx';
 import Items from '../components/Items.jsx';
-import { MachineForm } from './Machines.jsx';
-import { printDoc, Doc, Grid } from '../components/Print.jsx';
+import { MachineForm, MachineThumb } from './Machines.jsx';
+import { printInvoice } from '../components/Print.jsx';
 import { call } from '../lib/api.js';
-import { money, qty, dmy, today } from '../lib/fmt.js';
+import { money, dmy, today } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
 export default function Jobs({ arg }) {
@@ -20,7 +20,7 @@ export default function Jobs({ arg }) {
       <div className="box flex-1 min-h-0 overflow-auto">
         {list?.length === 0 ? <Empty icon={Wrench} text="لا توجد أوامر صيانة" action={<button className="btn" onClick={() => setOpen({})}>فتح أمر صيانة</button>} /> : (
           <table className="grid-t">
-            <thead><tr><th>رقم الأمر</th><th>تاريخ التصليح</th><th>الزبون / المالك</th><th>الآلية</th><th>النوع</th><th>العطل</th><th>الإجمالي</th><th>المتبقي</th></tr></thead>
+            <thead><tr><th>رقم الأمر</th><th>تاريخ التصليح</th><th>الزبون / المالك</th><th>الآلية</th><th>النوع</th><th>العطل</th><th>الإجمالي</th><th>صافي الربح</th><th>المتبقي</th></tr></thead>
             <tbody>
               {list?.map((j) => (
                 <tr key={j.id} className="cursor-pointer" onClick={() => setOpen({ id: j.id })}>
@@ -31,6 +31,7 @@ export default function Jobs({ arg }) {
                   <td className="text-muted">{j.type_name}</td>
                   <td className="max-w-64 truncate">{j.complaint}</td>
                   <td className="num font-semibold">{money(j.total)}</td>
+                  <td className={`num ${j.profit < 0 ? 'text-bad' : 'text-good'}`}>{money(j.profit)}</td>
                   <td className={`num ${j.total - j.paid > 0 ? 'text-bad' : 'text-muted'}`}>{money(j.total - j.paid)}</td>
                 </tr>
               ))}
@@ -101,9 +102,9 @@ function PickMachine({ customer, onPick, onBack }) {
       {list.length === 0 && <Empty icon={Truck} text="لا توجد آليات مسجلة باسم هذا الزبون" />}
       <div className="grid grid-cols-3 gap-3">
         {list.map((m) => (
-          <button key={m.id} onClick={() => onPick(m)} className="box !shadow-none p-4 text-right flex items-start gap-3 transition hover:!border-accent hover:!bg-soft">
-            <span className="w-10 h-10 shrink-0 rounded-ctl bg-soft text-accent grid place-items-center"><Truck size={20} /></span>
-            <span className="min-w-0">
+          <button key={m.id} onClick={() => onPick(m)} className="box !shadow-none p-3 text-right flex flex-col gap-2 transition hover:!border-accent hover:!bg-soft">
+            <MachineThumb m={m} h="h-28" />
+            <span className="min-w-0 px-1">
               <span className="block font-semibold truncate">{m.name}</span>
               <span className="block text-[12.5px] text-muted">{m.type_name || 'غير مصنف'}{m.code && <> · رقم <span className="num">{m.code}</span></>}</span>
               <span className="block text-[12px] text-muted">{m.jobs_count} أمر صيانة سابق</span>
@@ -170,20 +171,13 @@ function JobEditor({ init, onClose, onSaved }) {
     if (!(await confirm(`حذف أمر الصيانة ${j.no}؟ ستُعاد القطع المصروفة إلى المخزن.`))) return;
     call('job_delete', { id: j.id }).then(() => { say('حُذف أمر الصيانة'); onSaved(); }).catch((e) => say(e, true));
   };
-  const print = () => printDoc(
-    <Doc s={settings} title="أمر صيانة" no={j.no} date={dmy(j.date_in)} sign={['المستلم', 'مدير الورشة']}
-      meta={[['الزبون / المالك', cust?.name], ['الآلية', mach?.name], ['نوع الآلية', mach?.type_name], ['رقم الآلية', mach?.code], ['تاريخ التصليح / الصيانة', dmy(j.date_in)], ['العطل', j.complaint]]}
-      totals={[['قطع الغيار', money(pt)], ['كلفة التصليح', money(lt)], ...(+j.discount ? [['الخصم', money(j.discount)]] : []), ['الإجمالي', money(total), 1], ['المدفوع', money(j.paid)], ['المتبقي', money(total - j.paid)]]}>
-      {j.diagnosis && <p><b>التشخيص: </b>{j.diagnosis}</p>}
-      {j.work_done && <p><b>الأعمال المنجزة: </b>{j.work_done}</p>}
-      {parts.length > 0 && <><h4 style={{ margin: '10px 0 6px' }}>قطع الغيار</h4>
-        <Grid cols={[['i', 'ت'], ['code', 'الرمز'], ['name', 'القطعة'], ['q', 'الكمية'], ['p', 'السعر'], ['a', 'المبلغ']]}
-          rows={parts.map((x, i) => ({ ...x, i: i + 1, q: qty(x.qty), p: money(x.price), a: money(x.qty * x.price) }))} /></>}
-      {lt > 0 && <><h4 style={{ margin: '12px 0 6px' }}>أعمال التصليح</h4>
-        <Grid cols={[['i', 'ت'], ['work', 'العمل'], ['a', 'كلفة التصليح']]}
-          rows={labor.filter((l) => +l.amount).map((l, i) => ({ ...l, i: i + 1, a: money(l.amount) }))} /></>}
-    </Doc>,
-  );
+  const print = () => printInvoice(settings, {
+    title: 'أمر صيانة', no: j.no, date: dmy(j.date_in), customer: cust?.name, address: cust?.address,
+    machine: mach && [mach.name, mach.type_name && `(${mach.type_name})`, mach.code && `رقم ${mach.code}`].filter(Boolean).join(' '),
+    items: parts, labor, discount: j.discount, paid: j.paid,
+  });
+  // أجور العمل ربح صافٍ، وربح القطع هو فرق سعر البيع عن سعر الشراء
+  const profit = lt + parts.reduce((a, x) => a + x.qty * (x.price - (x.cost || 0)), 0) - (+j.discount || 0);
 
   return (
     <Modal title={j.id ? `أمر الصيانة ${j.no}` : 'أمر صيانة جديد'} onClose={onClose} wide
@@ -243,6 +237,7 @@ function JobEditor({ init, onClose, onSaved }) {
             <Field label="المبلغ المدفوع" className="w-40"><Input type="number" value={j.paid} onChange={set('paid')} /></Field>
           </div>
           <div className="flex gap-8 text-left">
+            <div><div className="lbl !mb-0">صافي الربح</div><div className={`num font-semibold ${profit < 0 ? 'text-bad' : 'text-good'}`}>{money(profit)}</div></div>
             {[['قطع الغيار', pt], ['كلفة التصليح', lt], ['المتبقي', total - (+j.paid || 0)]].map(([k, v]) => <div key={k}><div className="lbl !mb-0">{k}</div><div className="num font-semibold">{money(v)}</div></div>)}
             <div><div className="lbl !mb-0">الإجمالي</div><div className="num font-bold text-[20px] text-accent head">{money(total)}</div></div>
           </div>

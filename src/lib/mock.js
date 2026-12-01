@@ -18,12 +18,17 @@ const parts = [
   { id: 7, code: 'HYD-OIL-46', name: 'زيت هيدروليك 46 (برميل)', cat: 'هيدروليك', category_id: 2, brand: 'Shell Tellus', unit: 'برميل', cost: 410000, price: 480000, qty: 5, min_qty: 2, location: 'ساحة', types: '', type_ids: '[]' },
 ];
 const jobs = [
-  { id: 6, no: 'JOB-0006', date_in: '2026-11-30', status: 'work', machine: 'شفل كاتربلر 966H', machine_code: 'WL-03', type_name: 'شفل', customer: 'شركة الرافدين للمقاولات', complaint: 'ضعف في الرفع وحرارة زيت الهيدروليك', total: 640000, paid: 0 },
+  { id: 6, no: 'JOB-0006', date_in: '2026-11-30', status: 'work', machine: 'شفل كاتربلر 966H', machine_code: 'WL-03', type_name: 'شفل', customer: 'شركة الرافدين للمقاولات', complaint: 'ضعف في الرفع وحرارة زيت الهيدروليك', total: 640000, paid: 0, profit: 185000 },
   { id: 5, no: 'JOB-0005', date_in: '2026-11-27', status: 'open', machine: 'حفارة هيونداي R220', machine_code: 'EX-04', type_name: 'حفارة', customer: 'حيدر عبد الأمير', complaint: 'تسريب زيت من جك الذراع', total: 340000, paid: 0 },
   { id: 4, no: 'JOB-0004', date_in: '2026-11-20', status: 'done', machine: 'حفارة كوماتسو PC200', machine_code: 'EX-01', type_name: 'حفارة', customer: 'مديرية بلدية الكوت', complaint: 'صيانة 500 ساعة', total: 285000, paid: 285000 },
   { id: 3, no: 'JOB-0003', date_in: '2026-11-11', status: 'done', machine: 'كريدر فولفو G940', machine_code: 'GR-02', type_name: 'كريدر', customer: 'مديرية بلدية الكوت', complaint: 'الدينمو لا يشحن', total: 520000, paid: 520000 },
 ];
-const trend = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'].map((month, i) => ({ month, sales: [2.1, 3.4, 2.8, 4.2, 3.9, 1.2][i] * 1e6, jobs: [1.6, 2.2, 3.1, 2.7, 3.5, 0.9][i] * 1e6 }));
+const trend = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'].map((month, i) => ({ month, sales: [2.1, 3.4, 2.8, 4.2, 3.9, 1.2][i] * 1e6, jobs: [1.6, 2.2, 3.1, 2.7, 3.5, 0.9][i] * 1e6, profit: [0.9, 1.3, 1.4, 1.6, 1.8, 0.5][i] * 1e6 }));
+const workers = [
+  { id: 1, name: 'مصطفى خالد', craft: 'فني محركات', phone: '07701234567', wage_type: 'daily', rate: 35000, active: 1, balance: 210000, month_earn: 245000 },
+  { id: 2, name: 'أحمد سالم', craft: 'كهربائي آليات', wage_type: 'daily', rate: 30000, active: 1, balance: 0, month_earn: 120000 },
+  { id: 3, name: 'يوسف عثمان', craft: 'خراط', wage_type: 'monthly', rate: 900000, active: 1, balance: 450000, month_earn: 900000 },
+];
 
 const report = {
   title: 'قائمة المبيعات',
@@ -48,14 +53,22 @@ const api = {
   parts_list: () => parts,
   jobs_list: ({ f }) => jobs.filter((j) => !f.status || j.status === f.status),
   invoices_list: () => [{ id: 1, no: 'INV-0021', date: '2026-11-22', customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H', items: 1, total: 480000, paid: 480000 }, { id: 2, no: 'INV-0019', date: '2026-11-18', customer: 'مديرية بلدية الكوت', machine: 'حفارة كوماتسو PC200', items: 1, total: 95000, paid: 0 }],
-  dashboard: () => ({ machines: 4, parts: 7, stock_value: 4620000, low: 2, month_count: 3, month_sales: 1200000, month_jobs: 980000, month_labor: 410000, trend,
+  dashboard: () => ({ machines: 4, parts: 7, stock_value: 4620000, low: 2, month_count: 3, month_profit: 1650000, month_wages: 1265000, month_sales: 1200000, month_jobs: 980000, month_labor: 410000, trend,
     due: machines.slice(0, 2), recent: jobs, low_list: parts.filter((p) => p.qty <= p.min_qty) }),
   job_get: () => ({ job: { ...jobs[0], machine_id: 2, customer_id: 2, discount: 0, diagnosis: 'تلف في سيلات مضخة الهيدروليك وانسداد فلتر الراجع' },
     parts: [{ part_id: 3, code: '207-60-71182', name: 'فلتر هيدروليك راجع', qty: 1, price: 60000 }, { part_id: 7, code: 'HYD-OIL-46', name: 'زيت هيدروليك 46 (برميل)', qty: 1, price: 480000 }],
     labor: [{ work: 'تبديل فلتر وتغيير زيت الهيدروليك', amount: 60000 }, { work: 'فحص ضغط المضخة', amount: 40000 }] }),
   invoice_get: () => ({ invoice: { id: 1, no: 'INV-0021', kind: 'sale', date: '2026-11-22', customer_id: 2, machine_id: 2, discount: 0, paid: 0 },
     items: [{ name: 'زيت هيدروليك 46', origin: 'Shell - هولندا', unit: 'برميل', qty: 1, price: 480000 }, { name: 'فلتر ديزل', origin: 'CAT - أمريكي', unit: 'قطعة', qty: 2, price: 32000 }] }),
-  machine_get: () => ({ machine: machines[0], jobs, parts: [], fits: parts.slice(0, 4) }),
+  machine_get: () => ({ machine: machines[0], fits: parts.slice(0, 4),
+    jobs: jobs.slice(2).map((j) => ({ ...j, profit: 120000, diagnosis: 'تآكل في سيلات الجك', parts: [{ name: 'طقم سيلات جك ذراع', qty: 1, price: 95000, cost: 70000 }], labor: [{ work: 'فتح الجك وتبديل السيلات', amount: 100000 }] })),
+    invoices: [{ id: 2, no: 'INV-0019', kind: 'sale', date: '2026-11-18', total: 95000, paid: 0, profit: 25000, items: [{ name: 'طقم سيلات جك ذراع', origin: 'تايواني', unit: 'طقم', qty: 1, price: 95000 }] }] }),
+  workers_list: () => workers,
+  worker_entries: () => [
+    { id: 4, date: '2026-12-01', kind: 'advance', amount: 50000, notes: 'سلفة' },
+    { id: 3, date: '2026-11-30', kind: 'pay', amount: 175000, notes: 'أجور الأسبوع' },
+    { id: 2, date: '2026-11-30', kind: 'earn', days: 6, amount: 210000, notes: 'أسبوع 24 – 30 تشرين الثاني' },
+    { id: 1, date: '2026-11-23', kind: 'earn', days: 6, amount: 210000, notes: 'أسبوع 17 – 23 تشرين الثاني' }],
   report_run: () => report,
   db_path: () => 'C:\\Diesel\\data\\diesel.db',
 };

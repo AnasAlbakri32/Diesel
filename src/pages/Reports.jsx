@@ -1,17 +1,19 @@
 import { useState } from 'react';
-import { FileSpreadsheet, Printer, ReceiptText, Wrench, Cog, HardHat, Tags } from 'lucide-react';
+import { FileSpreadsheet, Printer, ReceiptText, Wrench, Cog, HardHat, Tags, TrendingUp, Users } from 'lucide-react';
 import { Page, Field, Input, Empty, useUI } from '../components/ui.jsx';
 import { printDoc, Doc } from '../components/Print.jsx';
 import { call, pickSave } from '../lib/api.js';
 import { money, qty, dmy, monthStart, today } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
-const G = { none: 'بدون تجميع', machine: 'حسب الآلية', machine_type: 'حسب نوع الآلية', part: 'حسب القطعة', part_category: 'حسب صنف القطعة', customer: 'حسب الزبون' };
+const G = { none: 'بدون تجميع', machine: 'حسب الآلية', machine_type: 'حسب نوع الآلية', part: 'حسب القطعة', part_category: 'حسب صنف القطعة', customer: 'حسب الزبون', source: 'حسب المصدر', worker: 'حسب العامل' };
 const KINDS = [
   { id: 'sales', label: 'قائمة المبيعات', icon: ReceiptText, groups: ['machine', 'machine_type', 'part', 'part_category', 'customer', 'none'] },
   { id: 'jobs', label: 'قائمة الصيانة', icon: Wrench, groups: ['machine', 'machine_type', 'customer', 'none'] },
   { id: 'maint_parts', label: 'قطع الصيانة', icon: Cog, groups: ['machine', 'machine_type', 'part', 'part_category', 'none'] },
-  { id: 'labor', label: 'أجور العمل', icon: HardHat, groups: ['machine', 'machine_type', 'customer', 'none'] },
+  { id: 'labor', label: 'أجور التصليح', icon: HardHat, groups: ['machine', 'machine_type', 'customer', 'none'] },
+  { id: 'profit', label: 'صافي الأرباح', icon: TrendingUp, groups: ['machine', 'customer', 'machine_type', 'source', 'none'] },
+  { id: 'wages', label: 'أجور العمال', icon: Users, groups: ['worker', 'none'] },
   { id: 'prices', label: 'أسعار القطع', icon: Tags, groups: ['part_category', 'machine_type', 'none'], noDate: true },
 ];
 
@@ -58,10 +60,10 @@ export default function Reports() {
         <button className="btn" onClick={print}><Printer size={17} />طباعة</button>
         <button className="btn btn-main" onClick={xlsx}><FileSpreadsheet size={17} />تصدير Excel</button>
       </>}>
-      <div className="grid grid-cols-5 gap-3">
+      <div className="grid grid-cols-7 gap-2">
         {KINDS.map((x) => (
           <button key={x.id} onClick={() => pick({ kind: x.id, group: x.groups[0] })}
-            className={`box !shadow-none p-4 flex items-center gap-3 text-right transition ${f.kind === x.id ? '!border-accent !bg-soft' : 'hover:!border-accent/50'}`}>
+            className={`box !shadow-none px-3 py-3 flex items-center gap-2 text-right text-[13.5px] transition ${f.kind === x.id ? '!border-accent !bg-soft' : 'hover:!border-accent/50'}`}>
             <x.icon size={20} className={f.kind === x.id ? 'text-accent' : 'text-muted'} /><span className="font-semibold">{x.label}</span>
           </button>
         ))}
