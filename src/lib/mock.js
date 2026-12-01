@@ -1,0 +1,61 @@
+// بيانات تجريبية لمعاينة الواجهة في المتصفح أثناء التطوير فقط — لا تدخل في البرنامج النهائي
+const types = [{ id: 1, name: 'حفارة', used: 3 }, { id: 2, name: 'شفل', used: 2 }, { id: 3, name: 'كريدر', used: 1 }, { id: 4, name: 'رافعة شوكية', used: 1 }];
+const cats = [{ id: 1, name: 'فلاتر', used: 4 }, { id: 2, name: 'هيدروليك', used: 3 }, { id: 3, name: 'محرك', used: 3 }, { id: 4, name: 'كهربائيات', used: 2 }];
+const customers = [{ id: 1, name: 'مديرية بلدية الكوت', phone: '07801234567', machines: 3, due: 1250000 }, { id: 2, name: 'شركة الرافدين للمقاولات', phone: '07712345678', machines: 2, due: 0 }, { id: 3, name: 'حيدر عبد الأمير', phone: '07901112233', machines: 1, due: 340000 }];
+const machines = [
+  { id: 1, code: 'EX-01', name: 'حفارة كوماتسو PC200', type_id: 1, type_name: 'حفارة', customer_id: 1, customer: 'مديرية بلدية الكوت', brand: 'Komatsu', model: 'PC200-8', year: 2014, serial: 'KMT200-88412', hours: 11840, next_service: '2026-11-28', jobs_count: 6, jobs_total: 4850000 },
+  { id: 2, code: 'WL-03', name: 'شفل كاتربلر 966H', type_id: 2, type_name: 'شفل', customer_id: 2, customer: 'شركة الرافدين للمقاولات', brand: 'Caterpillar', model: '966H', year: 2011, hours: 15200, next_service: '2026-12-04', jobs_count: 4, jobs_total: 3120000 },
+  { id: 3, code: 'GR-02', name: 'كريدر فولفو G940', type_id: 3, type_name: 'كريدر', customer_id: 1, customer: 'مديرية بلدية الكوت', brand: 'Volvo', model: 'G940', year: 2016, hours: 6400, next_service: '2027-01-15', jobs_count: 2, jobs_total: 980000 },
+  { id: 4, code: 'EX-04', name: 'حفارة هيونداي R220', type_id: 1, type_name: 'حفارة', customer_id: 3, customer: 'حيدر عبد الأمير', brand: 'Hyundai', model: 'R220LC-9', year: 2018, hours: 7300, next_service: '2026-12-20', jobs_count: 1, jobs_total: 340000 },
+];
+const parts = [
+  { id: 1, code: '600-211-1340', name: 'فلتر زيت محرك', cat: 'فلاتر', category_id: 1, brand: 'Komatsu أصلي', unit: 'قطعة', cost: 18000, price: 25000, qty: 24, min_qty: 10, location: 'رف A1', types: 'حفارة، شفل', type_ids: '[1,2]' },
+  { id: 2, code: '1R-0750', name: 'فلتر ديزل', cat: 'فلاتر', category_id: 1, brand: 'CAT', unit: 'قطعة', cost: 22000, price: 32000, qty: 6, min_qty: 8, location: 'رف A1', types: 'شفل', type_ids: '[2]' },
+  { id: 3, code: '207-60-71182', name: 'فلتر هيدروليك راجع', cat: 'فلاتر', category_id: 1, brand: 'Komatsu', unit: 'قطعة', cost: 45000, price: 60000, qty: 9, min_qty: 4, location: 'رف A2', types: 'حفارة', type_ids: '[1]' },
+  { id: 4, code: 'HYD-SEAL-90', name: 'طقم سيلات جك ذراع', cat: 'هيدروليك', category_id: 2, brand: 'تايواني', unit: 'طقم', cost: 70000, price: 95000, qty: 2, min_qty: 3, location: 'رف B3', types: 'حفارة', type_ids: '[1]' },
+  { id: 5, code: 'ENG-GSK-6D', name: 'طقم كسكيتات رأس محرك 6D102', cat: 'محرك', category_id: 3, brand: 'ياباني', unit: 'طقم', cost: 150000, price: 210000, qty: 3, min_qty: 1, location: 'مخزن 2', types: 'حفارة', type_ids: '[1]' },
+  { id: 6, code: 'ALT-24V', name: 'دينمو شحن 24 فولت', cat: 'كهربائيات', category_id: 4, brand: 'Denso', unit: 'قطعة', cost: 260000, price: 340000, qty: 1, min_qty: 1, location: 'مخزن 2', types: '', type_ids: '[]' },
+  { id: 7, code: 'HYD-OIL-46', name: 'زيت هيدروليك 46 (برميل)', cat: 'هيدروليك', category_id: 2, brand: 'Shell Tellus', unit: 'برميل', cost: 410000, price: 480000, qty: 5, min_qty: 2, location: 'ساحة', types: '', type_ids: '[]' },
+];
+const jobs = [
+  { id: 6, no: 'JOB-0006', date_in: '2026-11-30', status: 'work', machine: 'شفل كاتربلر 966H', machine_code: 'WL-03', type_name: 'شفل', customer: 'شركة الرافدين للمقاولات', complaint: 'ضعف في الرفع وحرارة زيت الهيدروليك', total: 640000, paid: 0 },
+  { id: 5, no: 'JOB-0005', date_in: '2026-11-27', status: 'open', machine: 'حفارة هيونداي R220', machine_code: 'EX-04', type_name: 'حفارة', customer: 'حيدر عبد الأمير', complaint: 'تسريب زيت من جك الذراع', total: 340000, paid: 0 },
+  { id: 4, no: 'JOB-0004', date_in: '2026-11-20', status: 'done', machine: 'حفارة كوماتسو PC200', machine_code: 'EX-01', type_name: 'حفارة', customer: 'مديرية بلدية الكوت', complaint: 'صيانة 500 ساعة', total: 285000, paid: 285000 },
+  { id: 3, no: 'JOB-0003', date_in: '2026-11-11', status: 'done', machine: 'كريدر فولفو G940', machine_code: 'GR-02', type_name: 'كريدر', customer: 'مديرية بلدية الكوت', complaint: 'الدينمو لا يشحن', total: 520000, paid: 520000 },
+];
+const trend = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'].map((month, i) => ({ month, sales: [2.1, 3.4, 2.8, 4.2, 3.9, 1.2][i] * 1e6, jobs: [1.6, 2.2, 3.1, 2.7, 3.5, 0.9][i] * 1e6 }));
+
+const report = {
+  title: 'قائمة المبيعات',
+  columns: [['date', 'التاريخ', 't'], ['no', 'رقم الفاتورة', 't'], ['customer', 'الزبون', 't'], ['name', 'القطعة', 't'], ['cat', 'صنف القطعة', 't'], ['qty', 'الكمية', 'n'], ['price', 'السعر', 'n'], ['amount', 'المبلغ', 'm']].map(([key, label, type]) => ({ key, label, type })),
+  groups: [
+    { key: 'EX-01 - حفارة كوماتسو PC200', totals: { amount: 205000 }, rows: [
+      { date: '2026-11-03', no: 'INV-0012', customer: 'مديرية بلدية الكوت', name: 'فلتر زيت محرك', cat: 'فلاتر', qty: 2, price: 25000, amount: 50000 },
+      { date: '2026-11-03', no: 'INV-0012', customer: 'مديرية بلدية الكوت', name: 'فلتر هيدروليك راجع', cat: 'فلاتر', qty: 1, price: 60000, amount: 60000 },
+      { date: '2026-11-18', no: 'INV-0019', customer: 'مديرية بلدية الكوت', name: 'طقم سيلات جك ذراع', cat: 'هيدروليك', qty: 1, price: 95000, amount: 95000 }] },
+    { key: 'WL-03 - شفل كاتربلر 966H', totals: { amount: 544000 }, rows: [
+      { date: '2026-11-09', no: 'INV-0015', customer: 'شركة الرافدين للمقاولات', name: 'فلتر ديزل', cat: 'فلاتر', qty: 2, price: 32000, amount: 64000 },
+      { date: '2026-11-22', no: 'INV-0021', customer: 'شركة الرافدين للمقاولات', name: 'زيت هيدروليك 46 (برميل)', cat: 'هيدروليك', qty: 1, price: 480000, amount: 480000 }] },
+  ],
+  totals: { amount: 749000 },
+};
+
+const api = {
+  lookup_list: ({ table }) => (table === 'machine_types' ? types : cats),
+  customers_list: () => customers,
+  settings_get: () => ({ company: 'ورشة البكري لصيانة الآليات الثقيلة', phone: '07800000000', address: 'الكوت - الحي الصناعي' }),
+  machines_list: () => machines,
+  parts_list: () => parts,
+  jobs_list: ({ f }) => jobs.filter((j) => !f.status || j.status === f.status),
+  invoices_list: () => [{ id: 1, no: 'INV-0021', date: '2026-11-22', customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H', items: 1, total: 480000, paid: 480000 }, { id: 2, no: 'INV-0019', date: '2026-11-18', customer: 'مديرية بلدية الكوت', machine: 'حفارة كوماتسو PC200', items: 1, total: 95000, paid: 0 }],
+  dashboard: () => ({ machines: 4, parts: 7, stock_value: 4620000, low: 2, open_jobs: 2, month_sales: 1200000, month_jobs: 980000, month_labor: 410000, trend,
+    due: machines.slice(0, 2), recent: jobs, low_list: parts.filter((p) => p.qty <= p.min_qty) }),
+  job_get: () => ({ job: { ...jobs[0], machine_id: 2, discount: 0, diagnosis: 'تلف في سيلات مضخة الهيدروليك وانسداد فلتر الراجع' },
+    parts: [{ part_id: 3, code: '207-60-71182', name: 'فلتر هيدروليك راجع', qty: 1, price: 60000 }, { part_id: 7, code: 'HYD-OIL-46', name: 'زيت هيدروليك 46 (برميل)', qty: 1, price: 480000 }],
+    labor: [{ work: 'تبديل فلتر وتغيير زيت الهيدروليك', technician: 'أبو علي', hours: 3, amount: 60000 }, { work: 'فحص ضغط المضخة', technician: 'مصطفى', hours: 2, amount: 40000 }] }),
+  machine_get: () => ({ machine: machines[0], jobs, parts: [], fits: parts.slice(0, 4) }),
+  report_run: () => report,
+  db_path: () => 'C:\\Diesel\\data\\diesel.db',
+};
+
+export default async (cmd, args) => (api[cmd] ? structuredClone(api[cmd](args || {})) : null);

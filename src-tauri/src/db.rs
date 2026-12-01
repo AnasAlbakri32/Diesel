@@ -1,0 +1,135 @@
+use rusqlite::{types::Value as Sql, types::ValueRef, Connection, Params};
+use serde_json::{json, Map, Value};
+
+pub type R<T> = Result<T, String>;
+
+pub fn e<E: std::fmt::Display>(x: E) -> String {
+    x.to_string()
+}
+
+const SCHEMA: &str = "
+PRAGMA journal_mode=WAL;
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS machine_types(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS part_categories(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, address TEXT, notes TEXT);
+CREATE TABLE IF NOT EXISTS machines(
+  id INTEGER PRIMARY KEY, code TEXT, name TEXT NOT NULL,
+  type_id INTEGER REFERENCES machine_types(id) ON DELETE SET NULL,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  brand TEXT, model TEXT, year INTEGER, serial TEXT, plate TEXT,
+  hours REAL DEFAULT 0, interval_days INTEGER DEFAULT 0,
+  last_service TEXT, next_service TEXT, notes TEXT);
+CREATE TABLE IF NOT EXISTS parts(
+  id INTEGER PRIMARY KEY, code TEXT, name TEXT NOT NULL,
+  category_id INTEGER REFERENCES part_categories(id) ON DELETE SET NULL,
+  brand TEXT, unit TEXT DEFAULT 'قطعة', cost REAL DEFAULT 0, price REAL DEFAULT 0,
+  qty REAL DEFAULT 0, min_qty REAL DEFAULT 0, location TEXT, notes TEXT);
+CREATE TABLE IF NOT EXISTS part_fits(
+  part_id INTEGER REFERENCES parts(id) ON DELETE CASCADE,
+  type_id INTEGER REFERENCES machine_types(id) ON DELETE CASCADE,
+  PRIMARY KEY(part_id, type_id));
+CREATE TABLE IF NOT EXISTS part_prices(
+  id INTEGER PRIMARY KEY, part_id INTEGER REFERENCES parts(id) ON DELETE CASCADE,
+  date TEXT, cost REAL, price REAL);
+CREATE TABLE IF NOT EXISTS jobs(
+  id INTEGER PRIMARY KEY, no TEXT, machine_id INTEGER REFERENCES machines(id) ON DELETE SET NULL,
+  date_in TEXT, date_out TEXT, status TEXT DEFAULT 'open', hours REAL,
+  complaint TEXT, diagnosis TEXT, work_done TEXT,
+  parts_total REAL DEFAULT 0, labor_total REAL DEFAULT 0, discount REAL DEFAULT 0,
+  total REAL DEFAULT 0, paid REAL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS job_parts(
+  id INTEGER PRIMARY KEY, job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
+  part_id INTEGER REFERENCES parts(id) ON DELETE SET NULL, code TEXT, name TEXT, qty REAL, price REAL);
+CREATE TABLE IF NOT EXISTS job_labor(
+  id INTEGER PRIMARY KEY, job_id INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
+  work TEXT, technician TEXT, hours REAL, amount REAL);
+CREATE TABLE IF NOT EXISTS invoices(
+  id INTEGER PRIMARY KEY, no TEXT, kind TEXT DEFAULT 'sale', date TEXT,
+  customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  machine_id INTEGER REFERENCES machines(id) ON DELETE SET NULL,
+  discount REAL DEFAULT 0, total REAL DEFAULT 0, paid REAL DEFAULT 0, notes TEXT);
+CREATE TABLE IF NOT EXISTS invoice_items(
+  id INTEGER PRIMARY KEY, invoice_id INTEGER REFERENCES invoices(id) ON DELETE CASCADE,
+  part_id INTEGER REFERENCES parts(id) ON DELETE SET NULL, code TEXT, name TEXT, qty REAL, price REAL);
+CREATE INDEX IF NOT EXISTS ix_parts_cat ON parts(category_id);
+CREATE INDEX IF NOT EXISTS ix_mach_type ON machines(type_id);
+CREATE INDEX IF NOT EXISTS ix_jobs_mach ON jobs(machine_id);
+CREATE INDEX IF NOT EXISTS ix_inv_date ON invoices(kind, date);
+";
+
+pub fn open(path: &std::path::Path) -> R<Connection> {
+    let c = Connection::open(path).map_err(e)?;
+    c.execute_batch(SCHEMA).map_err(e)?;
+    Ok(c)
+}
+
+fn to_sql(v: &Value) -> Sql {
+    match v {
+        Value::Null => Sql::Null,
+        Value::Bool(b) => Sql::Integer(*b as i64),
+        Value::Number(n) => n.as_i64().map(Sql::Integer).unwrap_or_else(|| Sql::Real(n.as_f64().unwrap_or(0.0))),
+        Value::String(s) if s.trim().is_empty() => Sql::Null,
+        Value::String(s) => Sql::Text(s.trim().to_string()),
+        _ => Sql::Text(v.to_string()),
+    }
+}
+
+/// يحوّل نتيجة أي استعلام إلى مصفوفة كائنات JSON بأسماء الأعمدة
+pub fn rows<P: Params>(c: &Connection, sql: &str, p: P) -> R<Vec<Value>> {
+    let mut st = c.prepare_cached(sql).map_err(e)?;
+    let names: Vec<String> = st.column_names().iter().map(|s| s.to_string()).collect();
+    let mut q = st.query(p).map_err(e)?;
+    let mut out = Vec::new();
+    while let Some(r) = q.next().map_err(e)? {
+        let mut m = Map::with_capacity(names.len());
+        for (i, n) in names.iter().enumerate() {
+            let v = match r.get_ref(i).map_err(e)? {
+                ValueRef::Integer(x) => json!(x),
+                ValueRef::Real(x) => json!(x),
+                ValueRef::Text(t) => json!(String::from_utf8_lossy(t)),
+                _ => Value::Null,
+            };
+            m.insert(n.clone(), v);
+        }
+        out.push(Value::Object(m));
+    }
+    Ok(out)
+}
+
+pub fn one<P: Params>(c: &Connection, sql: &str, p: P) -> R<Value> {
+    Ok(rows(c, sql, p)?.into_iter().next().unwrap_or(Value::Null))
+}
+
+pub fn scalar<P: Params>(c: &Connection, sql: &str, p: P) -> R<f64> {
+    c.query_row(sql, p, |r| r.get::<_, Option<f64>>(0)).map(|v| v.unwrap_or(0.0)).map_err(e)
+}
+
+/// إدراج أو تحديث سجل؛ الحقول محددة مسبقاً في الكود فقط
+pub fn upsert(c: &Connection, table: &str, fields: &[&str], o: &Value) -> R<i64> {
+    let mut vals: Vec<Sql> = fields.iter().map(|f| to_sql(&o[*f])).collect();
+    match o["id"].as_i64() {
+        Some(id) => {
+            let set: Vec<String> = fields.iter().enumerate().map(|(i, f)| format!("{f}=?{}", i + 1)).collect();
+            vals.push(Sql::Integer(id));
+            let sql = format!("UPDATE {table} SET {} WHERE id=?{}", set.join(","), vals.len());
+            c.execute(&sql, rusqlite::params_from_iter(vals)).map_err(e)?;
+            Ok(id)
+        }
+        None => {
+            let marks: Vec<String> = (1..=fields.len()).map(|i| format!("?{i}")).collect();
+            let sql = format!("INSERT INTO {table}({}) VALUES({})", fields.join(","), marks.join(","));
+            c.execute(&sql, rusqlite::params_from_iter(vals)).map_err(e)?;
+            Ok(c.last_insert_rowid())
+        }
+    }
+}
+
+pub fn num(v: &Value) -> f64 {
+    v.as_f64().or_else(|| v.as_str().and_then(|s| s.parse().ok())).unwrap_or(0.0)
+}
+
+pub fn today() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}

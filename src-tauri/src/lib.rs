@@ -1,0 +1,473 @@
+mod db;
+mod report;
+
+use db::{e, num, one, rows, scalar, today, upsert, R};
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
+use std::sync::Mutex;
+use tauri::{Manager, State};
+
+pub struct Db(Mutex<Connection>, std::path::PathBuf);
+type S<'a> = State<'a, Db>;
+
+fn lock<'a>(s: &'a S) -> std::sync::MutexGuard<'a, Connection> {
+    s.0.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+fn q(f: &Value, k: &str) -> String {
+    f[k].as_str().unwrap_or("").trim().to_string()
+}
+fn id(f: &Value, k: &str) -> i64 {
+    f[k].as_i64().or_else(|| f[k].as_str().and_then(|s| s.parse().ok())).unwrap_or(0)
+}
+
+/* ---------- النافذة والإعدادات ---------- */
+
+#[tauri::command]
+fn app_ready(w: tauri::WebviewWindow) {
+    let _ = w.show();
+    let _ = w.set_focus();
+}
+
+#[tauri::command]
+fn settings_get(s: S) -> R<Value> {
+    let c = lock(&s);
+    let mut m = serde_json::Map::new();
+    for r in rows(&c, "SELECT key, value FROM settings", [])? {
+        m.insert(r["key"].as_str().unwrap_or("").into(), r["value"].clone());
+    }
+    Ok(Value::Object(m))
+}
+
+#[tauri::command]
+fn settings_set(s: S, data: Value) -> R<()> {
+    let c = lock(&s);
+    if let Some(m) = data.as_object() {
+        for (k, v) in m {
+            let v = v.as_str().map(String::from).unwrap_or_else(|| v.to_string());
+            c.execute("INSERT INTO settings(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=?2", params![k, v]).map_err(e)?;
+        }
+    }
+    Ok(())
+}
+
+/* ---------- الجداول المساعدة: أنواع الآليات وأصناف القطع ---------- */
+
+fn lookup_table(t: &str) -> R<&'static str> {
+    match t {
+        "machine_types" => Ok("machine_types"),
+        "part_categories" => Ok("part_categories"),
+        _ => Err("جدول غير معروف".into()),
+    }
+}
+
+#[tauri::command]
+fn lookup_list(s: S, table: String) -> R<Vec<Value>> {
+    let t = lookup_table(&table)?;
+    let cnt = if t == "machine_types" { "(SELECT COUNT(*) FROM machines WHERE type_id=x.id)" } else { "(SELECT COUNT(*) FROM parts WHERE category_id=x.id)" };
+    rows(&lock(&s), &format!("SELECT x.id, x.name, {cnt} used FROM {t} x ORDER BY x.name"), [])
+}
+
+#[tauri::command]
+fn lookup_save(s: S, table: String, item: Value) -> R<i64> {
+    upsert(&lock(&s), lookup_table(&table)?, &["name"], &item).map_err(|x| if x.contains("UNIQUE") { "الاسم موجود مسبقاً".into() } else { x })
+}
+
+#[tauri::command]
+fn lookup_delete(s: S, table: String, id: i64) -> R<()> {
+    lock(&s).execute(&format!("DELETE FROM {} WHERE id=?1", lookup_table(&table)?), [id]).map(|_| ()).map_err(e)
+}
+
+/* ---------- الزبائن ---------- */
+
+#[tauri::command]
+fn customers_list(s: S, f: Value) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT c.*, (SELECT COUNT(*) FROM machines WHERE customer_id=c.id) machines,
+        (SELECT COALESCE(SUM(total-paid),0) FROM invoices WHERE customer_id=c.id AND kind='sale')
+        + (SELECT COALESCE(SUM(j.total-j.paid),0) FROM jobs j JOIN machines m ON m.id=j.machine_id WHERE m.customer_id=c.id) due
+        FROM customers c WHERE ?1='' OR c.name LIKE '%'||?1||'%' OR c.phone LIKE '%'||?1||'%' ORDER BY c.name", [q(&f, "q")])
+}
+
+#[tauri::command]
+fn customer_save(s: S, item: Value) -> R<i64> {
+    upsert(&lock(&s), "customers", &["name", "phone", "address", "notes"], &item)
+}
+
+#[tauri::command]
+fn customer_delete(s: S, id: i64) -> R<()> {
+    lock(&s).execute("DELETE FROM customers WHERE id=?1", [id]).map(|_| ()).map_err(e)
+}
+
+/* ---------- الآليات ---------- */
+
+const MACHINE_SELECT: &str = "SELECT m.*, mt.name type_name, c.name customer,
+    (SELECT COUNT(*) FROM jobs WHERE machine_id=m.id) jobs_count,
+    (SELECT COALESCE(SUM(total),0) FROM jobs WHERE machine_id=m.id) jobs_total
+    FROM machines m LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=m.customer_id";
+
+#[tauri::command]
+fn machines_list(s: S, f: Value) -> R<Vec<Value>> {
+    rows(&lock(&s), &format!("{MACHINE_SELECT} WHERE (?1='' OR m.name LIKE '%'||?1||'%' OR m.code LIKE '%'||?1||'%' OR m.serial LIKE '%'||?1||'%' OR m.plate LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%')
+        AND (?2=0 OR m.type_id=?2) ORDER BY mt.name, m.name"), params![q(&f, "q"), id(&f, "type_id")])
+}
+
+#[tauri::command]
+fn machine_get(s: S, id: i64) -> R<Value> {
+    let c = lock(&s);
+    let m = one(&c, &format!("{MACHINE_SELECT} WHERE m.id=?1"), [id])?;
+    let jobs = rows(&c, "SELECT id,no,date_in,date_out,status,complaint,parts_total,labor_total,total FROM jobs WHERE machine_id=?1 ORDER BY date_in DESC", [id])?;
+    let parts = rows(&c, "SELECT jp.name, jp.code, SUM(jp.qty) qty, SUM(jp.qty*jp.price) amount, MAX(j.date_in) last FROM job_parts jp JOIN jobs j ON j.id=jp.job_id
+        WHERE j.machine_id=?1 GROUP BY jp.name ORDER BY amount DESC", [id])?;
+    let fits = rows(&c, "SELECT p.id,p.code,p.name,p.price,p.qty FROM parts p JOIN part_fits f ON f.part_id=p.id WHERE f.type_id=?1 ORDER BY p.name", [m["type_id"].as_i64().unwrap_or(0)])?;
+    Ok(json!({ "machine": m, "jobs": jobs, "parts": parts, "fits": fits }))
+}
+
+#[tauri::command]
+fn machine_save(s: S, item: Value) -> R<i64> {
+    upsert(&lock(&s), "machines", &["code", "name", "type_id", "customer_id", "brand", "model", "year", "serial", "plate", "hours", "interval_days", "last_service", "next_service", "notes"], &item)
+}
+
+#[tauri::command]
+fn machine_delete(s: S, id: i64) -> R<()> {
+    lock(&s).execute("DELETE FROM machines WHERE id=?1", [id]).map(|_| ()).map_err(e)
+}
+
+/* ---------- قطع الغيار ---------- */
+
+#[tauri::command]
+fn parts_list(s: S, f: Value) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT p.*, pc.name cat,
+        (SELECT group_concat(mt.name,'، ') FROM part_fits x JOIN machine_types mt ON mt.id=x.type_id WHERE x.part_id=p.id) types,
+        (SELECT json_group_array(type_id) FROM part_fits WHERE part_id=p.id) type_ids
+        FROM parts p LEFT JOIN part_categories pc ON pc.id=p.category_id
+        WHERE (?1='' OR p.name LIKE '%'||?1||'%' OR p.code LIKE '%'||?1||'%' OR p.brand LIKE '%'||?1||'%')
+        AND (?2=0 OR p.category_id=?2)
+        AND (?3=0 OR EXISTS(SELECT 1 FROM part_fits WHERE part_id=p.id AND type_id=?3))
+        AND (?4=0 OR p.qty<=p.min_qty)
+        ORDER BY pc.name, p.name LIMIT 2000", params![q(&f, "q"), id(&f, "category_id"), id(&f, "type_id"), f["low"].as_bool().unwrap_or(false) as i64])
+}
+
+#[tauri::command]
+fn part_save(s: S, item: Value, fits: Vec<i64>) -> R<i64> {
+    let mut c = lock(&s);
+    let tx = c.transaction().map_err(e)?;
+    let old = match item["id"].as_i64() {
+        Some(i) => one(&tx, "SELECT cost, price FROM parts WHERE id=?1", [i])?,
+        None => Value::Null,
+    };
+    let pid = upsert(&tx, "parts", &["code", "name", "category_id", "brand", "unit", "cost", "price", "qty", "min_qty", "location", "notes"], &item)?;
+    let (cost, price) = (num(&item["cost"]), num(&item["price"]));
+    if old.is_null() || num(&old["cost"]) != cost || num(&old["price"]) != price {
+        tx.execute("INSERT INTO part_prices(part_id,date,cost,price) VALUES(?1,?2,?3,?4)", params![pid, today(), cost, price]).map_err(e)?;
+    }
+    tx.execute("DELETE FROM part_fits WHERE part_id=?1", [pid]).map_err(e)?;
+    for t in fits {
+        tx.execute("INSERT OR IGNORE INTO part_fits VALUES(?1,?2)", [pid, t]).map_err(e)?;
+    }
+    tx.commit().map_err(e)?;
+    Ok(pid)
+}
+
+#[tauri::command]
+fn part_delete(s: S, id: i64) -> R<()> {
+    lock(&s).execute("DELETE FROM parts WHERE id=?1", [id]).map(|_| ()).map_err(e)
+}
+
+#[tauri::command]
+fn part_prices(s: S, id: i64) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT date, cost, price FROM part_prices WHERE part_id=?1 ORDER BY id DESC", [id])
+}
+
+/* ---------- حركة المخزون المشتركة ---------- */
+
+fn stock(c: &Connection, table: &str, fk: &str, owner: i64, sign: f64) -> R<()> {
+    c.execute(&format!("UPDATE parts SET qty = qty + ?1 * (SELECT SUM(qty) FROM {table} WHERE {fk}=?2 AND part_id=parts.id)
+        WHERE id IN (SELECT part_id FROM {table} WHERE {fk}=?2)"), params![sign, owner]).map_err(e)?;
+    if sign < 0.0 {
+        if let Some(n) = one(c, &format!("SELECT p.name, p.qty + (SELECT SUM(qty) FROM {table} WHERE {fk}=?1 AND part_id=p.id) have
+            FROM parts p WHERE p.qty < 0 AND p.id IN (SELECT part_id FROM {table} WHERE {fk}=?1)"), [owner])?.as_object() {
+            return Err(format!("الكمية غير كافية من «{}»، المتوفر: {}", n["name"].as_str().unwrap_or(""), num(&n["have"])));
+        }
+    }
+    Ok(())
+}
+
+fn write_items(c: &Connection, table: &str, fk: &str, owner: i64, items: &[Value]) -> R<f64> {
+    let mut sum = 0.0;
+    for it in items {
+        let (qt, pr) = (num(&it["qty"]), num(&it["price"]));
+        if qt <= 0.0 { continue; }
+        sum += qt * pr;
+        c.execute(&format!("INSERT INTO {table}({fk},part_id,code,name,qty,price) VALUES(?1,?2,?3,?4,?5,?6)"),
+            params![owner, it["part_id"].as_i64(), it["code"].as_str(), it["name"].as_str().unwrap_or(""), qt, pr]).map_err(e)?;
+    }
+    Ok(sum)
+}
+
+fn next_no(c: &Connection, sql: &str, prefix: &str, kind: &str) -> R<String> {
+    Ok(format!("{prefix}-{:04}", scalar(c, sql, [kind])? as i64 + 1))
+}
+
+/* ---------- أوامر الصيانة ---------- */
+
+#[tauri::command]
+fn jobs_list(s: S, f: Value) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT j.id,j.no,j.date_in,j.date_out,j.status,j.complaint,j.total,j.paid, m.name machine, m.code machine_code, mt.name type_name, c.name customer
+        FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=m.customer_id
+        WHERE (?1='' OR j.no LIKE '%'||?1||'%' OR m.name LIKE '%'||?1||'%' OR m.code LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%' OR j.complaint LIKE '%'||?1||'%')
+        AND (?2='' OR j.status=?2) AND (?3=0 OR j.machine_id=?3) ORDER BY j.date_in DESC, j.id DESC LIMIT 1000",
+        params![q(&f, "q"), q(&f, "status"), id(&f, "machine_id")])
+}
+
+#[tauri::command]
+fn job_get(s: S, id: i64) -> R<Value> {
+    let c = lock(&s);
+    Ok(json!({
+        "job": one(&c, "SELECT j.*, m.name machine, m.code machine_code, mt.name type_name, c.name customer, c.phone
+            FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=m.customer_id WHERE j.id=?1", [id])?,
+        "parts": rows(&c, "SELECT part_id,code,name,qty,price FROM job_parts WHERE job_id=?1 ORDER BY id", [id])?,
+        "labor": rows(&c, "SELECT work,technician,hours,amount FROM job_labor WHERE job_id=?1 ORDER BY id", [id])?,
+    }))
+}
+
+#[tauri::command]
+fn job_save(s: S, job: Value, parts: Vec<Value>, labor: Vec<Value>) -> R<i64> {
+    let mut c = lock(&s);
+    let tx = c.transaction().map_err(e)?;
+    let mut j = job.clone();
+    if let Some(i) = j["id"].as_i64() {
+        stock(&tx, "job_parts", "job_id", i, 1.0)?;
+        tx.execute("DELETE FROM job_parts WHERE job_id=?1", [i]).map_err(e)?;
+        tx.execute("DELETE FROM job_labor WHERE job_id=?1", [i]).map_err(e)?;
+    } else {
+        j["no"] = json!(next_no(&tx, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM jobs WHERE ?1<>''", "JOB", "x")?);
+    }
+    let jid = upsert(&tx, "jobs", &["no", "machine_id", "date_in", "date_out", "status", "hours", "complaint", "diagnosis", "work_done", "discount", "paid"], &j)?;
+    let pt = write_items(&tx, "job_parts", "job_id", jid, &parts)?;
+    stock(&tx, "job_parts", "job_id", jid, -1.0)?;
+    let mut lt = 0.0;
+    for l in &labor {
+        let a = num(&l["amount"]);
+        if l["work"].as_str().unwrap_or("").trim().is_empty() && a == 0.0 { continue; }
+        lt += a;
+        tx.execute("INSERT INTO job_labor(job_id,work,technician,hours,amount) VALUES(?1,?2,?3,?4,?5)",
+            params![jid, l["work"].as_str(), l["technician"].as_str(), num(&l["hours"]), a]).map_err(e)?;
+    }
+    tx.execute("UPDATE jobs SET parts_total=?1, labor_total=?2, total=?1+?2-COALESCE(discount,0) WHERE id=?3", params![pt, lt, jid]).map_err(e)?;
+    if j["status"] == "done" {
+        let d = j["date_out"].as_str().filter(|x| !x.is_empty()).map(String::from).unwrap_or_else(today);
+        tx.execute("UPDATE machines SET last_service=?1,
+            next_service = CASE WHEN interval_days>0 THEN date(?1, '+'||interval_days||' days') ELSE next_service END,
+            hours = MAX(COALESCE(hours,0), ?2) WHERE id=(SELECT machine_id FROM jobs WHERE id=?3)", params![d, num(&j["hours"]), jid]).map_err(e)?;
+    }
+    tx.commit().map_err(e)?;
+    Ok(jid)
+}
+
+#[tauri::command]
+fn job_delete(s: S, id: i64) -> R<()> {
+    let mut c = lock(&s);
+    let tx = c.transaction().map_err(e)?;
+    stock(&tx, "job_parts", "job_id", id, 1.0)?;
+    tx.execute("DELETE FROM jobs WHERE id=?1", [id]).map_err(e)?;
+    tx.commit().map_err(e)
+}
+
+/* ---------- فواتير البيع وعروض الأسعار ---------- */
+
+#[tauri::command]
+fn invoices_list(s: S, f: Value) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT v.id,v.no,v.kind,v.date,v.total,v.paid, c.name customer, m.name machine,
+        (SELECT COUNT(*) FROM invoice_items WHERE invoice_id=v.id) items
+        FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id
+        WHERE v.kind=?1 AND (?2='' OR v.no LIKE '%'||?2||'%' OR c.name LIKE '%'||?2||'%' OR m.name LIKE '%'||?2||'%')
+        ORDER BY v.date DESC, v.id DESC LIMIT 1000", params![q(&f, "kind"), q(&f, "q")])
+}
+
+#[tauri::command]
+fn invoice_get(s: S, id: i64) -> R<Value> {
+    let c = lock(&s);
+    Ok(json!({
+        "invoice": one(&c, "SELECT v.*, c.name customer, c.phone, c.address, m.name machine, m.code machine_code, mt.name type_name
+            FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id WHERE v.id=?1", [id])?,
+        "items": rows(&c, "SELECT part_id,code,name,qty,price FROM invoice_items WHERE invoice_id=?1 ORDER BY id", [id])?,
+    }))
+}
+
+#[tauri::command]
+fn invoice_save(s: S, inv: Value, items: Vec<Value>) -> R<i64> {
+    let mut c = lock(&s);
+    let tx = c.transaction().map_err(e)?;
+    let mut v = inv.clone();
+    let kind = if v["kind"] == "quote" { "quote" } else { "sale" };
+    v["kind"] = json!(kind);
+    match v["id"].as_i64() {
+        Some(i) => {
+            if kind == "sale" { stock(&tx, "invoice_items", "invoice_id", i, 1.0)?; }
+            tx.execute("DELETE FROM invoice_items WHERE invoice_id=?1", [i]).map_err(e)?;
+        }
+        None => {
+            let p = if kind == "sale" { "INV" } else { "QUO" };
+            v["no"] = json!(next_no(&tx, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM invoices WHERE kind=?1", p, kind)?);
+        }
+    }
+    let vid = upsert(&tx, "invoices", &["no", "kind", "date", "customer_id", "machine_id", "discount", "paid", "notes"], &v)?;
+    let t = write_items(&tx, "invoice_items", "invoice_id", vid, &items)?;
+    if kind == "sale" { stock(&tx, "invoice_items", "invoice_id", vid, -1.0)?; }
+    tx.execute("UPDATE invoices SET total=?1-COALESCE(discount,0) WHERE id=?2", params![t, vid]).map_err(e)?;
+    tx.commit().map_err(e)?;
+    Ok(vid)
+}
+
+#[tauri::command]
+fn invoice_delete(s: S, id: i64) -> R<()> {
+    let mut c = lock(&s);
+    let tx = c.transaction().map_err(e)?;
+    if scalar(&tx, "SELECT COUNT(*) FROM invoices WHERE id=?1 AND kind='sale'", [id])? > 0.0 {
+        stock(&tx, "invoice_items", "invoice_id", id, 1.0)?;
+    }
+    tx.execute("DELETE FROM invoices WHERE id=?1", [id]).map_err(e)?;
+    tx.commit().map_err(e)
+}
+
+/* ---------- اللوحة الرئيسية ---------- */
+
+#[tauri::command]
+fn dashboard(s: S) -> R<Value> {
+    let c = lock(&s);
+    let m = "strftime('%Y-%m','now','localtime')";
+    Ok(json!({
+        "machines": scalar(&c, "SELECT COUNT(*) FROM machines", [])?,
+        "parts": scalar(&c, "SELECT COUNT(*) FROM parts", [])?,
+        "stock_value": scalar(&c, "SELECT SUM(qty*cost) FROM parts WHERE qty>0", [])?,
+        "low": scalar(&c, "SELECT COUNT(*) FROM parts WHERE qty<=min_qty", [])?,
+        "open_jobs": scalar(&c, "SELECT COUNT(*) FROM jobs WHERE status<>'done'", [])?,
+        "month_sales": scalar(&c, &format!("SELECT SUM(total) FROM invoices WHERE kind='sale' AND substr(date,1,7)={m}"), [])?,
+        "month_jobs": scalar(&c, &format!("SELECT SUM(total) FROM jobs WHERE substr(date_in,1,7)={m}"), [])?,
+        "month_labor": scalar(&c, &format!("SELECT SUM(labor_total) FROM jobs WHERE substr(date_in,1,7)={m}"), [])?,
+        "due": rows(&c, "SELECT m.id,m.code,m.name,m.next_service, mt.name type_name FROM machines m LEFT JOIN machine_types mt ON mt.id=m.type_id
+            WHERE m.next_service IS NOT NULL AND m.next_service <= date('now','localtime','+7 days') ORDER BY m.next_service LIMIT 8", [])?,
+        "recent": rows(&c, "SELECT j.id,j.no,j.date_in,j.status,j.total,m.name machine FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id ORDER BY j.id DESC LIMIT 6", [])?,
+        "low_list": rows(&c, "SELECT id,code,name,qty,min_qty,unit FROM parts WHERE qty<=min_qty ORDER BY qty-min_qty LIMIT 8", [])?,
+        "trend": rows(&c, "WITH RECURSIVE mo(k,i) AS (SELECT strftime('%Y-%m','now','localtime'),0 UNION ALL
+            SELECT strftime('%Y-%m',date('now','localtime','start of month','-'||(i+1)||' months')),i+1 FROM mo WHERE i<5)
+            SELECT k month, (SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='sale' AND substr(date,1,7)=k) sales,
+            (SELECT COALESCE(SUM(total),0) FROM jobs WHERE substr(date_in,1,7)=k) jobs FROM mo ORDER BY k", [])?,
+    }))
+}
+
+/* ---------- التقارير والتصدير والنسخ الاحتياطي ---------- */
+
+#[tauri::command]
+fn report_run(s: S, f: Value) -> R<Value> {
+    report::run(&lock(&s), &f)
+}
+
+#[tauri::command]
+fn export_xlsx(s: S, path: String, data: Value) -> R<()> {
+    let name = one(&lock(&s), "SELECT value FROM settings WHERE key='company'", [])?;
+    report::xlsx(&path, name["value"].as_str().unwrap_or("ورشة الديزل"), &data)
+}
+
+#[tauri::command]
+fn backup(s: S, path: String) -> R<()> {
+    let _ = std::fs::remove_file(&path);
+    lock(&s).execute("VACUUM INTO ?1", [&path]).map(|_| ()).map_err(e)
+}
+
+#[tauri::command]
+fn restore(s: S, path: String) -> R<()> {
+    let src = Connection::open(&path).map_err(e)?;
+    scalar(&src, "SELECT COUNT(*) FROM parts", []).map_err(|_| "الملف ليس نسخة احتياطية صالحة لهذا البرنامج".to_string())?;
+    let mut c = lock(&s);
+    let b = rusqlite::backup::Backup::new(&src, &mut *c).map_err(e)?;
+    b.run_to_completion(256, std::time::Duration::ZERO, None).map_err(e)
+}
+
+#[tauri::command]
+fn db_path(s: S) -> String {
+    s.1.display().to_string()
+}
+
+fn data_dir(app: &tauri::App) -> std::path::PathBuf {
+    let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("data")));
+    if let Some(d) = beside {
+        if std::fs::create_dir_all(&d).is_ok() && std::fs::write(d.join(".w"), b"").is_ok() {
+            let _ = std::fs::remove_file(d.join(".w"));
+            return d;
+        }
+    }
+    let d = app.path().app_data_dir().unwrap_or_else(|_| ".".into());
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let path = data_dir(app).join("diesel.db");
+            let conn = db::open(&path)?;
+            app.manage(Db(Mutex::new(conn), path));
+            // احتياط: إظهار النافذة إن تأخرت الواجهة لأي سبب
+            if let Some(w) = app.get_webview_window("main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(5));
+                    if !w.is_visible().unwrap_or(true) { let _ = w.show(); }
+                });
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            app_ready, settings_get, settings_set, lookup_list, lookup_save, lookup_delete,
+            customers_list, customer_save, customer_delete, machines_list, machine_get, machine_save, machine_delete,
+            parts_list, part_save, part_delete, part_prices, jobs_list, job_get, job_save, job_delete,
+            invoices_list, invoice_get, invoice_save, invoice_delete, dashboard, report_run, export_xlsx, backup, restore, db_path
+        ])
+        .run(tauri::generate_context!())
+        .expect("تعذّر تشغيل البرنامج");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stock_and_reports() {
+        let mut c = db::open(std::path::Path::new(":memory:")).unwrap();
+        c.execute_batch("INSERT INTO machine_types(name) VALUES('حفارة');
+            INSERT INTO part_categories(name) VALUES('فلاتر');
+            INSERT INTO machines(code,name,type_id,interval_days) VALUES('EX-01','حفارة كوماتسو',1,90);
+            INSERT INTO parts(code,name,category_id,cost,price,qty) VALUES('F1','فلتر زيت',1,10,15,5);").unwrap();
+        let tx = c.transaction().unwrap();
+        tx.execute("INSERT INTO invoices(no,kind,date,machine_id) VALUES('INV-0001','sale','2026-12-01',1)", []).unwrap();
+        let items = vec![json!({"part_id":1,"code":"F1","name":"فلتر زيت","qty":3,"price":15})];
+        assert_eq!(write_items(&tx, "invoice_items", "invoice_id", 1, &items).unwrap(), 45.0);
+        stock(&tx, "invoice_items", "invoice_id", 1, -1.0).unwrap();
+        tx.commit().unwrap();
+        assert_eq!(scalar(&c, "SELECT qty FROM parts", []).unwrap(), 2.0);
+
+        // صرف أكثر من الرصيد يجب أن يُرفض
+        let tx = c.transaction().unwrap();
+        tx.execute("INSERT INTO invoices(no,kind,date) VALUES('INV-0002','sale','2026-12-01')", []).unwrap();
+        write_items(&tx, "invoice_items", "invoice_id", 2, &[json!({"part_id":1,"name":"فلتر زيت","qty":4,"price":15})]).unwrap();
+        let err = stock(&tx, "invoice_items", "invoice_id", 2, -1.0).unwrap_err();
+        assert!(err.contains("غير كافية"), "{err}");
+        drop(tx);
+        assert_eq!(scalar(&c, "SELECT qty FROM parts", []).unwrap(), 2.0);
+
+        let r = report::run(&c, &json!({"kind":"sales","group":"machine_type","from":"2026-12-01","to":"2026-12-31"})).unwrap();
+        assert_eq!(r["groups"][0]["key"], "حفارة");
+        assert_eq!(num(&r["totals"]["amount"]), 45.0);
+        for k in ["jobs", "maint_parts", "labor", "prices"] {
+            for g in ["machine", "machine_type", "part", "part_category", "customer", "technician", "status", "none"] {
+                report::run(&c, &json!({"kind":k,"group":g})).unwrap();
+            }
+        }
+        let p = std::env::temp_dir().join("diesel_test.xlsx");
+        report::xlsx(p.to_str().unwrap(), "ورشة", &r).unwrap();
+        assert!(std::fs::metadata(&p).unwrap().len() > 1000);
+        assert_eq!(next_no(&c, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM invoices WHERE kind=?1", "INV", "sale").unwrap(), "INV-0002");
+    }
+}
