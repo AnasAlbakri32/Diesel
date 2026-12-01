@@ -79,8 +79,17 @@ const api = {
   dashboard: () => ({ machines: 4, parts: 7, stock_value: 4620000, low: 2, month_count: 3, month_profit: 1650000, month_wages: 1265000, month_expenses: 710000, month_sales: 1200000, month_jobs: 980000, month_labor: 410000, trend,
     due: machines.slice(0, 2), recent: jobs, low_list: parts.filter((p) => p.qty <= p.min_qty) }),
   job_get: () => ({ job: { ...jobs[0], machine_id: 2, customer_id: 2, discount: 0, diagnosis: 'تلف في سيلات مضخة الهيدروليك وانسداد فلتر الراجع' },
-    parts: [{ part_id: 3, code: '207-60-71182', name: 'فلتر هيدروليك راجع', qty: 1, price: 60000 }, { part_id: 7, code: 'HYD-OIL-46', name: 'زيت هيدروليك 46 (برميل)', qty: 1, price: 480000 }],
-    labor: [{ work: 'تبديل فلتر وتغيير زيت الهيدروليك', amount: 60000 }, { work: 'فحص ضغط المضخة', amount: 40000 }] }),
+    parts: [],
+    labor: [{ work: 'تبديل فلتر وتغيير زيت الهيدروليك', amount: 60000, warranty: '3|m' }, { work: 'فحص ضغط المضخة', amount: 40000 }], returns: [{ id: 7, no: 'RET-0002' }] }),
+  works_list: () => [['تبديل فلتر وتغيير زيت الهيدروليك', 60000, '3|m', 14], ['فحص ضغط المضخة', 40000, '', 9], ['تبديل سيلات جك الذراع', 100000, '6|m', 7], ['صيانة البخاخات وتنظيفها', 150000, '1|m', 5], ['ضبط صمامات المحرك', 75000, '', 4], ['لحام قاعدة الذراع', 120000, '', 2]]
+    .map(([work, amount, warranty, uses], id) => ({ id, work, amount, warranty, uses })),
+  return_docs: () => [{ kind: 'sale', id: 1, no: 'INV-0021', date: '2026-11-22', total: 480000, customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H' }, { kind: 'job', id: 3, no: 'JOB-0031', date: '2026-11-20', total: 100000, customer: 'مديرية بلدية الكوت', machine: 'حفارة كوماتسو' }],
+  returns_list: () => [{ id: 7, no: 'RET-0002', date: '2026-11-25', total: 32000, paid: 32000, ref_kind: 'sale', ref_no: 'INV-0021', reason: 'فلتر غير مطابق', customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H', items: 1 }],
+  return_source: ({ kind }) => (kind === 'job'
+    ? { doc: { id: 3, no: 'JOB-0031', date: '2026-11-20', customer: 'مديرية بلدية الكوت', machine: 'حفارة كوماتسو' }, lines: [{ src_line: 'l:1', kind: 'labor', name: 'تبديل سيلات جك الذراع', qty: 1, price: 100000, cost: 0, warranty: '6|m', returned: 0 }] }
+    : { doc: { id: 1, no: 'INV-0021', date: '2026-11-22', customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H' }, lines: [
+      { src_line: 'i:1', kind: 'part', name: 'زيت هيدروليك 46', origin: 'Shell', unit: 'برميل', qty: 1, price: 480000, cost: 400000, warranty: '', returned: 0 },
+      { src_line: 'i:2', kind: 'part', name: 'فلتر ديزل', origin: 'CAT', unit: 'قطعة', qty: 2, price: 32000, cost: 25000, warranty: '6|m', returned: 1 }] }),
   invoice_get: () => (window.__quote ? { invoice: { id: 9, no: 'QUO-0004', kind: 'quote', date: '2026-12-01', valid_until: '2026-12-16', customer: 'مديرية بلدية الكوت', discount: 0, paid: 0 },
     items: Array.from({ length: 40 }, (_, i) => ({ name: `مادة تجريبية رقم ${i + 1}`, origin: 'ياباني', unit: 'قطعة', qty: 1 + (i % 3), price: 10000 + i * 500 })) } : { invoice: { id: 1, no: 'INV-0021', kind: 'sale', customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H', type_name: 'شفل', date: '2026-11-22', customer_id: 2, machine_id: 2, discount: 0, paid: 0 },
     items: [{ name: 'زيت هيدروليك 46', origin: 'Shell - هولندا', unit: 'برميل', qty: 1, price: 480000 }, { name: 'فلتر ديزل', origin: 'CAT - أمريكي', unit: 'قطعة', qty: 2, price: 32000 }] }),

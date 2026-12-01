@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus, ReceiptText, Printer, Trash2, ArrowLeftRight, UserRound, Truck } from 'lucide-react';
+import { Plus, ReceiptText, Printer, Trash2, ArrowLeftRight, UserRound, Truck, Undo2 } from 'lucide-react';
+import { PickDoc, ReturnEditor, SRC } from '../components/Returns.jsx';
 import { Page, SearchBox, Modal, Field, Input, Empty, Tabs, useLoad, useUI } from '../components/ui.jsx';
 import Items from '../components/Items.jsx';
 import Catalog from '../components/Catalog.jsx';
@@ -15,27 +16,49 @@ const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); retu
 /** بيانات الطباعة؛ عروض الأسعار تُختم «للعرض فقط» مع تاريخ انتهاء العرض */
 function docOf(v, items) {
   return {
-    title: v.kind === 'quote' ? 'عرض أسعار — للعرض فقط' : KIND[v.kind], no: v.no, date: dmy(v.date), customer: v.customer || 'زبون نقدي', address: v.address,
+    title: v.kind === 'quote' ? 'عرض أسعار — للعرض فقط' : KIND[v.kind], no: v.no, date: dmy(v.date), iso: v.date, notes: v.notes, customer: v.customer || 'زبون نقدي', address: v.address,
     machine: [v.machine, v.type_name && `(${v.type_name})`, v.machine_code && `رقم ${v.machine_code}`].filter(Boolean).join(' '),
     items, discount: v.discount, paid: v.kind === 'sale' ? v.paid : 0, quote: v.kind === 'quote', valid: v.kind === 'quote' && v.valid_until ? dmy(v.valid_until) : null,
   };
 }
 
 export default function Sales({ arg }) {
-  const [kind, setKind] = useState(arg?.new === 'quote' ? 'quote' : 'sale');
+  const k0 = arg?.new === 'quote' || arg?.kind === 'quote' ? 'quote' : arg?.kind === 'return' ? 'return' : 'sale';
+  const [kind, setKind] = useState(k0);
   const [q, setQ] = useState('');
-  const [list, reload] = useLoad(() => call('invoices_list', { f: { kind, q } }), [kind, q]);
-  const [open, setOpen] = useState(arg?.open ? { id: arg.open, kind } : arg?.new ? { kind } : null);
+  const [list, reload] = useLoad(() => (kind === 'return' ? call('returns_list', { q }) : call('invoices_list', { f: { kind, q } })), [kind, q]);
+  const [open, setOpen] = useState(arg?.open && k0 !== 'return' ? { id: arg.open, kind: k0 } : arg?.new ? { kind: k0 } : null);
+  const [ret, setRet] = useState(arg?.open && k0 === 'return' ? { id: arg.open } : null);
+  const [pick, setPick] = useState(false);
+  const isRet = kind === 'return';
 
   return (
-    <Page title="المبيعات وعروض الأسعار" sub="فواتير التجهيز وعروض الأسعار؛ لا تؤثر على أرصدة المخزن"
-      actions={<button className="can-edit btn btn-main" onClick={() => setOpen({ kind })}><Plus size={17} />{kind === 'sale' ? 'فاتورة جديدة' : 'عرض أسعار جديد'}</button>}>
+    <Page title="المبيعات وعروض الأسعار والراجع" sub="فواتير التجهيز وعروض الأسعار، وراجع المواد والصيانة؛ لا تؤثر على أرصدة المخزن"
+      actions={isRet
+        ? <button className="can-edit btn btn-main" onClick={() => setPick(true)}><Undo2 size={17} />راجع جديد</button>
+        : <button className="can-edit btn btn-main" onClick={() => setOpen({ kind })}><Plus size={17} />{kind === 'sale' ? 'فاتورة جديدة' : 'عرض أسعار جديد'}</button>}>
       <div className="flex gap-3 items-center">
-        <Tabs value={kind} onChange={setKind} items={[['sale', 'فواتير البيع'], ['quote', 'عروض الأسعار']]} />
+        <Tabs value={kind} onChange={setKind} items={[['sale', 'فواتير البيع'], ['quote', 'عروض الأسعار'], ['return', 'الراجع']]} />
         <SearchBox value={q} onChange={setQ} placeholder="الرقم، الزبون، الآلية" />
       </div>
       <div className="box flex-1 min-h-0 overflow-auto">
-        {list?.length === 0 ? <Empty icon={ReceiptText} text={kind === 'sale' ? 'لا توجد فواتير بيع' : 'لا توجد عروض أسعار'} /> : (
+        {isRet ? (list?.length === 0 ? <Empty icon={Undo2} text="لا يوجد راجع مسجل" action={<button className="btn" onClick={() => setPick(true)}>تسجيل راجع</button>} /> : (
+          <table className="grid-t">
+            <thead><tr><th>رقم الراجع</th><th>التاريخ</th><th>من</th><th>الزبون / المالك</th><th>الآلية</th><th>السبب</th><th>الفقرات</th><th>المبلغ</th><th>المعاد نقداً</th></tr></thead>
+            <tbody>{list?.map((r) => (
+              <tr key={r.id} className="cursor-pointer" onClick={() => setRet({ id: r.id })}>
+                <td className="num font-medium">{r.no}</td>
+                <td className="num">{dmy(r.date)}</td>
+                <td><span className="tag bg-raise border border-line !text-[11.5px]">{SRC[r.ref_kind]}</span> <span className="num text-muted text-[12.5px]">{r.ref_no}</span></td>
+                <td>{r.customer || <span className="text-muted">زبون نقدي</span>}</td>
+                <td className="text-muted">{r.machine}</td>
+                <td className="max-w-56 truncate">{r.reason}</td>
+                <td className="num">{r.items}</td>
+                <td className="num font-semibold text-bad">{money(r.total)}</td>
+                <td className="num">{money(r.paid)}</td>
+              </tr>))}</tbody>
+          </table>
+        )) : list?.length === 0 ? <Empty icon={ReceiptText} text={kind === 'sale' ? 'لا توجد فواتير بيع' : 'لا توجد عروض أسعار'} /> : (
           <table className="grid-t">
             <thead><tr><th>الرقم</th><th>التاريخ</th><th>الزبون / المالك</th><th>الآلية</th><th>عدد المواد</th>{kind === 'quote' && <th>صالح لغاية</th>}<th>الإجمالي</th><th className="can-profit">صافي الربح</th>{kind === 'sale' && <th>المتبقي</th>}</tr></thead>
             <tbody>
@@ -57,12 +80,15 @@ export default function Sales({ arg }) {
         )}
       </div>
       {open && <InvoiceEditor key={`${open.id}-${!!open.from}`} init={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); reload(); }}
-        onConvert={(v, items) => { setKind('sale'); setOpen({ kind: 'sale', from: { ...v, items } }); }} />}
+        onConvert={(v, items) => { setKind('sale'); setOpen({ kind: 'sale', from: { ...v, items } }); }}
+        onReturn={(v) => { setOpen(null); setKind('return'); setRet({ ref_kind: 'sale', ref_id: v.id }); }} />}
+      {pick && <PickDoc onClose={() => setPick(false)} onPick={(x) => { setPick(false); setRet({ ref_kind: x.kind, ref_id: x.id }); }} />}
+      {ret && <ReturnEditor init={ret} onClose={() => setRet(null)} onSaved={() => { setRet(null); if (isRet) reload(); else setKind('return'); }} />}
     </Page>
   );
 }
 
-function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
+function InvoiceEditor({ init, onClose, onSaved, onConvert, onReturn }) {
   const { settings, customers } = useData();
   const { say, confirm } = useUI();
   const [machines] = useLoad(() => call('machines_list', { f: {} }), []);
@@ -78,7 +104,7 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
     }
     if (!init.id) return setV({ kind: init.kind, date: today(), discount: 0, paid: 0, valid_until: init.kind === 'quote' ? plusDays(15) : null });
     const d = await call('invoice_get', { id: init.id });
-    setV(d.invoice); setItems(d.items);
+    setV({ ...d.invoice, rets: d.returns || [] }); setItems(d.items);
   }, [init.id]);
   if (!v || !machines) return null;
 
@@ -103,7 +129,7 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
   const add = (p) => {
     const i = items.findIndex((x) => x.part_id === p.id);
     setItems(i >= 0 ? items.map((x, j) => (j === i ? { ...x, qty: +x.qty + 1 } : x))
-      : [...items, { part_id: p.id, code: p.code, name: p.name, origin: p.brand, unit: p.unit, qty: 1, price: p.price, cost: p.cost }]);
+      : [...items, { part_id: p.id, code: p.code, name: p.name, origin: p.brand, unit: p.unit, qty: 1, price: p.price, cost: p.cost, warranty: p.warranty }]);
   };
   const drop = (e) => {
     e.preventDefault(); setOver(false);
@@ -112,14 +138,14 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
 
   const save = (andPrint) => {
     if (!items.some((x) => x.name?.trim())) return say('أضف مادة واحدة على الأقل', true);
-    const { customer, phone, address, machine, machine_code, type_name, ...clean } = v;
+    const { customer, phone, address, machine, machine_code, type_name, rets, ...clean } = v;
     call('invoice_save', { inv: { ...clean, customer_id: +v.customer_id || null, machine_id: +v.machine_id || null, discount: +v.discount || 0, paid: isSale ? +v.paid || 0 : 0 }, items })
       .then(async (id) => {
         say(`حُفظ ${KIND[v.kind]}`);
         // «حفظ وطباعة»: تُطبع الفاتورة بعد حفظها برقمها النهائي
         if (andPrint === true) {
           const x = await call('invoice_get', { id });
-          await printInvoice(settings, docOf(x.invoice, x.items));
+          await printInvoice(settings, docOf(x.invoice, x.items), { onNotes: (n) => call('doc_notes', { kind: 'sale', id, notes: n }) });
         }
         onSaved();
       }).catch((e) => say(e, true));
@@ -130,7 +156,7 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
   };
   const print = () => printInvoice(settings, {
     ...docOf({ ...v, customer: cust?.name || v.customer, address: cust?.address || v.address, machine: mach?.name, type_name: mach?.type_name, machine_code: mach?.code }, items),
-  });
+  }, { onNotes: (n) => call('doc_notes', { kind: 'sale', id: v.id, notes: n }).then(() => setV((o) => ({ ...o, notes: n }))) }).catch((e) => say(e, true));
   const profit = items.reduce((a, x) => a + x.qty * (x.price - (x.cost || 0)), 0) - (+v.discount || 0);
 
   return (
@@ -141,6 +167,7 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
         {v.id && <>
           <button className="btn" onClick={print}><Printer size={16} />طباعة</button>
           {!isSale && <button className="btn" onClick={() => onConvert(v, items)}><ArrowLeftRight size={16} />تحويل إلى فاتورة بيع</button>}
+          {isSale && <button className="can-edit btn" onClick={() => onReturn(v)}><Undo2 size={16} />راجع</button>}
           <button className="can-del btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button>
         </>}
         <button className="btn btn-x" onClick={onClose}>إغلاق</button>
@@ -151,6 +178,7 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
         <div className="flex items-center gap-3"><Truck size={20} className="text-accent" />
           <div><div className="lbl !mb-0">الآلية</div><div className="font-semibold">{mach ? <>{mach.name} <span className="text-muted font-normal text-[13px]">{mach.type_name}{mach.code && ` · رقم ${mach.code}`}</span></> : '—'}</div></div></div>
         {!v.id && <button className="btn btn-sm" onClick={() => setStep('customer')}>تغيير</button>}
+        {v.rets?.length > 0 && <span className="tag bg-bad/10 text-bad"><Undo2 size={13} />عليها راجع: {v.rets.map((r) => r.no).join('، ')}</span>}
         <Field label={isSale ? 'تاريخ الفاتورة' : 'تاريخ العرض'} className="w-44 mr-auto"><Input type="date" value={v.date} onChange={set('date')} /></Field>
         {!isSale && <Field label="ينتهي العرض بتاريخ" className="w-44"><Input type="date" value={v.valid_until} onChange={set('valid_until')} /></Field>}
       </div>

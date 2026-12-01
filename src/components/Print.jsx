@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Printer } from 'lucide-react';
+import { Modal } from './ui.jsx';
 import { flushSync } from 'react-dom';
 import { InvoicePages, toDoc } from './Invoice.jsx';
 import { activeDesign } from '../lib/designs.js';
@@ -25,8 +28,39 @@ export async function printDoc(node) {
   setTimeout(() => { busy = false; }, 1500);
 }
 
-/** طباعة فاتورة أو أمر صيانة بالنموذج المختار في «تصميم الفواتير» */
-export async function printInvoice(settings, data) {
+/** نافذة الملاحظات قبل الطباعة: تُكتب على الفاتورة وتُحفظ معها. ترجع null عند الإلغاء */
+export function askNotes(initial = '', title = 'ملاحظات الفاتورة') {
+  return new Promise((resolve) => {
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    const end = (v) => { root.unmount(); el.remove(); resolve(v); };
+    root.render(<NotesDialog initial={initial} title={title} onDone={end} />);
+  });
+}
+
+function NotesDialog({ initial, title, onDone }) {
+  const [v, setV] = useState(initial || '');
+  const go = () => onDone(v);
+  return (
+    <Modal title={title} onClose={() => onDone(null)}
+      footer={<><button className="btn btn-main" onClick={go}><Printer size={16} />طباعة</button><button className="btn btn-x" onClick={() => onDone(null)}>إلغاء</button></>}>
+      <p className="text-[12.5px] text-muted mb-2">تُطبع الملاحظات أسفل جدول الفاتورة وتُحفظ معها. اتركها فارغة إذا لم تكن هناك ملاحظات.</p>
+      <textarea autoFocus rows={4} className="ctl" value={v} onChange={(e) => setV(e.target.value)} placeholder="مثال: التسليم خلال ثلاثة أيام، الدفع عند الاستلام…"
+        onKeyDown={(e) => { if (e.key === 'Enter' && e.ctrlKey) go(); }} />
+      <p className="text-[11.5px] text-muted mt-1.5">Ctrl + Enter للطباعة مباشرة</p>
+    </Modal>
+  );
+}
+
+/** طباعة فاتورة أو أمر صيانة بالنموذج المختار في «تصميم الفواتير»؛ تظهر نافذة الملاحظات أولاً */
+export async function printInvoice(settings, data, { onNotes, ask = true } = {}) {
+  if (ask) {
+    const n = await askNotes(data.notes);
+    if (n === null) return false;
+    if ((n || '') !== (data.notes || '')) await onNotes?.(n);
+    data = { ...data, notes: n };
+  }
   const d = activeDesign(settings);
   await Promise.all([loadFont(d.font), warm(settings, d)]);
   const page = d.paper === 'A5' ? 'A5' : 'A4';
@@ -34,6 +68,7 @@ export async function printInvoice(settings, data) {
     <style>{`@page { size: ${page}; margin: 0; }`}</style>
     <InvoicePages d={d} s={printSettings(settings)} doc={toDoc(data)} />
   </>);
+  return true;
 }
 
 const c = { line: '#d9d4cc', soft: '#f4f1ec', muted: '#6b6560' };

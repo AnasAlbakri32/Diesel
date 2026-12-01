@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS workers(
 CREATE TABLE IF NOT EXISTS worker_entries(
   id INTEGER PRIMARY KEY, worker_id INTEGER REFERENCES workers(id) ON DELETE CASCADE,
   date TEXT, kind TEXT, days REAL, amount REAL, notes TEXT);
+CREATE TABLE IF NOT EXISTS labor_works(
+  id INTEGER PRIMARY KEY, work TEXT NOT NULL UNIQUE COLLATE NOCASE, amount REAL DEFAULT 0, warranty TEXT, uses INTEGER DEFAULT 0, last TEXT);
 CREATE INDEX IF NOT EXISTS ix_went ON worker_entries(worker_id, date);
 CREATE INDEX IF NOT EXISTS ix_parts_cat ON parts(category_id);
 CREATE INDEX IF NOT EXISTS ix_mach_type ON machines(type_id);
@@ -83,7 +85,9 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
         ("jobs", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "workshop_id", "INTEGER DEFAULT 1"), ("workers", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "valid_until", "TEXT"),
         ("workshops", "designs", "TEXT"), ("workshops", "theme", "TEXT"),
         ("workers", "photo", "TEXT"), ("workers", "id_front", "TEXT"), ("workers", "id_back", "TEXT"), ("workers", "birth", "TEXT"), ("workers", "start", "TEXT"),
-        ("workers", "accrued_to", "TEXT"), ("worker_entries", "auto", "INTEGER"), ("workshops", "wage_cfg", "TEXT")] {
+        ("workers", "accrued_to", "TEXT"), ("parts", "warranty", "TEXT"), ("invoice_items", "warranty", "TEXT"), ("job_labor", "warranty", "TEXT"),
+        ("job_parts", "warranty", "TEXT"), ("invoice_items", "kind", "TEXT"), ("invoice_items", "src_line", "TEXT"), ("invoices", "ref_kind", "TEXT"),
+        ("invoices", "ref_id", "INTEGER"), ("invoices", "reason", "TEXT"), ("jobs", "notes", "TEXT"), ("worker_entries", "auto", "INTEGER"), ("workshops", "wage_cfg", "TEXT")] {
         let has = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{t}') WHERE name='{col}'")).and_then(|mut s| s.exists([])).map_err(e)?;
         if !has { c.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {col} {ty}")).map_err(e)?; }
     }
@@ -98,6 +102,13 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
     }
     // كل ورشة تحتفظ بنماذج فواتيرها الخاصة؛ تُنسخ إليها النماذج المشتركة القديمة مرة واحدة
     c.execute_batch("UPDATE workshops SET designs=(SELECT value FROM settings WHERE key='designs') WHERE designs IS NULL;").map_err(e)?;
+    // أوصاف العمل السابقة تصبح بطاقات جاهزة مرة واحدة
+    if scalar(&c, "SELECT COUNT(*) FROM labor_works", [])? == 0.0 {
+        c.execute_batch("INSERT OR IGNORE INTO labor_works(work,amount,uses,last)
+            SELECT TRIM(l.work), (SELECT amount FROM job_labor x WHERE TRIM(x.work)=TRIM(l.work) ORDER BY x.id DESC LIMIT 1), COUNT(*), MAX(j.date_in)
+            FROM job_labor l JOIN jobs j ON j.id=l.job_id WHERE TRIM(COALESCE(l.work,''))<>'' GROUP BY TRIM(l.work) COLLATE NOCASE;
+            CREATE INDEX IF NOT EXISTS ix_inv_ref ON invoices(ref_kind, ref_id);").map_err(e)?;
+    }
     // آخر صيانة تُستمد دائماً من تاريخ آخر أمر صيانة للآلية
     c.execute_batch("UPDATE machines SET last_service=(SELECT MAX(date_in) FROM jobs WHERE machine_id=machines.id AND date_in<>'')
         WHERE EXISTS(SELECT 1 FROM jobs WHERE machine_id=machines.id);").map_err(e)?;

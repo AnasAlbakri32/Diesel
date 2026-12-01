@@ -2,6 +2,7 @@ import { createContext, useContext } from 'react';
 import { money, qty as fq } from '../lib/fmt.js';
 import { toWords } from '../lib/words.js';
 import { markOf, stampOf } from '../lib/flat.js';
+import { wText, wUntil, wDmy } from '../lib/warranty.js';
 import { InvTable, paginate } from './InvTable.jsx';
 import { FreeSheet, freeCap, freeDesign } from './FreeSheet.jsx';
 
@@ -46,7 +47,7 @@ export function Art({ kind, c = '#334', w = 150 }) {
 }
 
 /* ---------- الأعمدة ---------- */
-export const COLS = { idx: 'ت', amount: 'المبلغ', details: 'التفاصيل', origin: 'المنشأ', unit: 'وحدة القياس', qty: 'العدد', price: 'السعر' };
+export const COLS = { idx: 'ت', amount: 'المبلغ', details: 'التفاصيل', origin: 'المنشأ', unit: 'وحدة القياس', qty: 'العدد', price: 'السعر', warranty: 'الضمان' };
 const col = (key, label, w) => ({ key, label: label ?? COLS[key], on: true, w });
 
 /* ---------- النماذج الستة المستوحاة من فواتير السوق ---------- */
@@ -542,6 +543,7 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, onMoveSec, on
             {doc.paid > 0 && <span>المتبقي: {money(doc.total - doc.paid)}</span>}
           </div>
         )}
+        <DocNotes d={d} doc={doc} style={{ marginTop: 6 }} />
       </>
     ),
     footer: (
@@ -608,11 +610,45 @@ export const SAMPLE = {
 };
 
 /** يحوّل فاتورة أو أمر صيانة إلى بيانات النموذج */
-export function toDoc({ title, no, date, customer, address, machine, items = [], labor = [], discount = 0, paid = 0, quote, valid }) {
+export function toDoc({ title, no, date, iso, customer, address, machine, items = [], labor = [], discount = 0, paid = 0, quote, valid, notes, ret }) {
   const rows = [
-    ...items.map((x) => ({ details: x.name, origin: x.origin, unit: x.unit, qty: x.qty, price: x.price, amount: x.qty * x.price })),
-    ...labor.filter((l) => +l.amount).map((l) => ({ details: l.work || 'أجور عمل', amount: +l.amount })),
+    ...items.map((x) => ({ details: x.name, origin: x.origin, unit: x.unit, qty: x.qty, price: x.price, amount: x.qty * x.price, warranty: wText(x.warranty), w: x.warranty })),
+    ...labor.filter((l) => +l.amount).map((l) => ({ details: l.work || 'أجور عمل', amount: +l.amount, warranty: wText(l.warranty), w: l.warranty })),
   ];
   const sum = rows.reduce((a, r) => a + r.amount, 0);
-  return { title, no, date, customer, address, machine, rows, discount: +discount || 0, paid: +paid || 0, total: sum - (+discount || 0), quote, valid };
+  // بيان الضمان: لكل بند مضمون مدته وتاريخ انتهائه محسوباً من تاريخ المستند
+  const warranty = quote || ret ? [] : rows.filter((r) => r.warranty).map((r) => ({ name: r.details, text: r.warranty, until: wDmy(wUntil(r.w, iso)) }));
+  return { title, no, date, customer, address, machine, rows, discount: +discount || 0, paid: +paid || 0, total: sum - (+discount || 0), quote, valid, notes: notes?.trim() || '', warranty, ret };
+}
+
+/** سطر الضمان والملاحظات أسفل الجدول */
+export function DocNotes({ d, doc, style }) {
+  if (doc.last === false) return null;
+  const colW = d.columns.some((c) => c.key === 'warranty' && c.on);
+  const w = doc.warranty || [];
+  if (!w.length && !doc.notes && typeof doc.ret !== 'string') return null;
+  return (
+    <div style={{ fontSize: 13, lineHeight: 1.6, ...style }}>
+      {w.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+          <b style={{ color: d.colors.secondary, whiteSpace: 'nowrap' }}>الضمان:</b>
+          <span style={{ fontWeight: 600 }}>{colW
+            ? `تُحتسب مدة الضمان المبيّنة لكل فقرة من تاريخ ${doc.date}`
+            : w.map((x) => `${x.name} (${x.text}${x.until ? ` لغاية ${x.until}` : ''})`).join('، ')}</span>
+        </div>
+      )}
+      {typeof doc.ret === 'string' && (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+          <b style={{ color: d.colors.secondary, whiteSpace: 'nowrap' }}>بيان الراجع:</b>
+          <span style={{ fontWeight: 600 }}>{doc.ret}</span>
+        </div>
+      )}
+      {doc.notes && (
+        <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
+          <b style={{ color: d.colors.secondary, whiteSpace: 'nowrap' }}>ملاحظات:</b>
+          <span style={{ fontWeight: 600, whiteSpace: 'pre-wrap' }}>{doc.notes}</span>
+        </div>
+      )}
+    </div>
+  );
 }

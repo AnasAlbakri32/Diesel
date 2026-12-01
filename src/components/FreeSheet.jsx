@@ -3,7 +3,7 @@ import { money } from '../lib/fmt.js';
 import { toWords } from '../lib/words.js';
 import { stampOf } from '../lib/flat.js';
 import { InvTable } from './InvTable.jsx';
-import { Art, headStyle, headsOf, TotalBox, QuoteStamp, COLS } from './Invoice.jsx';
+import { Art, headStyle, headsOf, TotalBox, QuoteStamp, COLS, DocNotes } from './Invoice.jsx';
 
 export const PAGE = { w: 794, h: 1123 };
 const GRID = 4;
@@ -13,7 +13,7 @@ export const TOKENS = {
   company: 'اسم الورشة', phones: 'أرقام الهاتف', address: 'عنوان الورشة', manager: 'المدير المفوض', tax_no: 'الرقم الضريبي',
   title: 'نوع المستند', no: 'رقم الفاتورة', date: 'التاريخ', customer: 'الزبون / المالك', customer_address: 'عنوان الزبون', machine: 'الآلية',
   total: 'المجموع', total_words: 'المجموع كتابةً', discount: 'الخصم', paid: 'المدفوع', remaining: 'المتبقي', items_count: 'عدد الفقرات',
-  valid_until: 'تاريخ انتهاء العرض', page_info: 'رقم الصفحة', note: 'ملاحظة المطبوعات',
+  valid_until: 'تاريخ انتهاء العرض', page_info: 'رقم الصفحة', note: 'ملاحظة المطبوعات', notes: 'ملاحظات الفاتورة', warranty: 'بيان الضمان',
 };
 
 function values(s, doc) {
@@ -23,6 +23,7 @@ function values(s, doc) {
     total: money(doc.total), total_words: toWords(doc.total), discount: doc.discount ? money(doc.discount) : '', paid: doc.paid ? money(doc.paid) : '',
     remaining: doc.paid ? money(doc.total - doc.paid) : '', items_count: String((doc.from || 0) + doc.rows.length), valid_until: doc.valid || '',
     page_info: doc.pages > 1 ? `الصفحة ${doc.page} من ${doc.pages}` : '', note: s.print_note || '',
+    notes: doc.notes || '', warranty: (doc.warranty || []).map((x) => `${x.name} (${x.text}${x.until ? ` لغاية ${x.until}` : ''})`).join('، '),
   };
 }
 export const fill = (text, v) => (text || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
@@ -169,6 +170,13 @@ export function FreeSheet({ d, s = {}, doc, print, edit }) {
     addEventListener('pointermove', move); addEventListener('pointerup', up);
   };
 
+  // الملاحظات وبيان الضمان تظهر تحت المجموع تلقائياً ما لم يضعها المصمم في نص خاص
+  const els = d.els || [];
+  const placed = els.some((e) => e.type === 'text' && /\{(notes|warranty)\}/.test(e.text || ''));
+  const tb = els.find((e) => e.type === 'table'), tt = els.find((e) => e.type === 'total');
+  const auto = !placed && tb && (doc.notes || doc.warranty?.length || typeof doc.ret === 'string') && doc.last !== false
+    ? { x: tb.x, w: tb.w, y: Math.max(tb.y + tb.h, tt ? tt.y + tt.h : 0) + 6 } : null;
+
   return (
     <div dir="rtl" className="inv-page" onPointerDown={() => edit?.onSel(null)}
       style={{ width: print ? '210mm' : PAGE.w, height: print ? '296mm' : PAGE.h, position: 'relative', background: '#fff', overflow: 'hidden', zoom,
@@ -191,6 +199,7 @@ export function FreeSheet({ d, s = {}, doc, print, edit }) {
             </div>
           );
         })}
+        {auto && <div style={{ position: 'absolute', left: auto.x, top: auto.y, width: auto.w }}><DocNotes d={d} doc={doc} /></div>}
         <QuoteStamp doc={doc} style={{ bottom: 110, left: 70 }} />
       </div>
     </div>

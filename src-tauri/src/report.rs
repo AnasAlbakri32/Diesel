@@ -22,6 +22,8 @@ fn lines() -> String {
     let head = format!("{CUST} customer, {MACHINE} machine, {MTYPE} mtype, w.name wsn");
     let jw = "j.date_in BETWEEN ?1 AND ?2 AND (?3=0 OR j.workshop_id=?3)";
     let vw = "v.kind='sale' AND v.date BETWEEN ?1 AND ?2 AND (?3=0 OR v.workshop_id=?3)";
+    // الراجع يُطرح من الإيراد والشراء في نفس تصنيف مصدره (بيع أو صيانة)
+    let rw = "v.kind='return' AND v.date BETWEEN ?1 AND ?2 AND (?3=0 OR v.workshop_id=?3)";
     format!("
       SELECT j.date_in date, j.no, 'صيانة' src, {head}, i.name, p.brand origin, p.unit unit, {PCAT} cat, i.qty, i.price, i.qty*i.price revenue, i.qty*COALESCE(i.cost,0) cost
         FROM job_parts i JOIN jobs j ON j.id=i.job_id LEFT JOIN parts p ON p.id=i.part_id LEFT JOIN part_categories pc ON pc.id=p.category_id {JM} WHERE {jw}
@@ -30,7 +32,10 @@ fn lines() -> String {
       UNION ALL SELECT j.date_in, j.no, 'صيانة', {head}, 'خصم', '', '', 'خصم', NULL, NULL, -j.discount, 0 FROM jobs j {JM} WHERE j.discount>0 AND {jw}
       UNION ALL SELECT v.date, v.no, 'بيع', {head}, i.name, i.origin, i.unit, {PCAT}, i.qty, i.price, i.qty*i.price, i.qty*COALESCE(i.cost,0)
         FROM invoice_items i JOIN invoices v ON v.id=i.invoice_id LEFT JOIN parts p ON p.id=i.part_id LEFT JOIN part_categories pc ON pc.id=p.category_id {VM} WHERE {vw}
-      UNION ALL SELECT v.date, v.no, 'بيع', {head}, 'خصم', '', '', 'خصم', NULL, NULL, -v.discount, 0 FROM invoices v {VM} WHERE v.discount>0 AND {vw}")
+      UNION ALL SELECT v.date, v.no, 'بيع', {head}, 'خصم', '', '', 'خصم', NULL, NULL, -v.discount, 0 FROM invoices v {VM} WHERE v.discount>0 AND {vw}
+      UNION ALL SELECT v.date, v.no, CASE v.ref_kind WHEN 'job' THEN 'صيانة' ELSE 'بيع' END, {head}, 'راجع — '||i.name, i.origin, i.unit,
+        CASE WHEN i.kind='labor' THEN 'أجور عمل' ELSE {PCAT} END, -i.qty, i.price, -i.qty*i.price, -i.qty*COALESCE(i.cost,0)
+        FROM invoice_items i JOIN invoices v ON v.id=i.invoice_id LEFT JOIN parts p ON p.id=i.part_id LEFT JOIN part_categories pc ON pc.id=p.category_id {VM} WHERE {rw}")
 }
 
 fn line_group(g: &str) -> &'static str {
@@ -108,8 +113,12 @@ fn spec(kind: &str, g: &str) -> R<(String, Vec<Col>, &'static str)> {
             vec![("date", "تاريخ التصليح", 't'), ("no", "أمر الصيانة", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'), ("customer", "المالك", 't'),
                  ("code", "رمز القطعة", 't'), ("name", "القطعة", 't'), ("cat", "صنف القطعة", 't'), ("qty", "الكمية", 'n'), ("price", "السعر", 'n'), ("amount", "المبلغ", 'm')],
             "قطع الغيار المصروفة في الصيانة"),
-        "labor" => (format!("SELECT {grp} grp, j.date_in date, j.no, {MACHINE} machine, {MTYPE} mtype, {CUST} customer, l.work, l.amount
-            FROM job_labor l JOIN jobs j ON j.id=l.job_id {JM} WHERE {jw} ORDER BY grp, j.date_in, j.id"),
+        "labor" => (format!("SELECT * FROM (SELECT {grp} grp, j.date_in date, j.no, {MACHINE} machine, {MTYPE} mtype, {CUST} customer, l.work, l.amount, j.id o
+            FROM job_labor l JOIN jobs j ON j.id=l.job_id {JM} WHERE {jw}
+            UNION ALL SELECT {grp}, j.date_in, j.no, {MACHINE}, {MTYPE}, {CUST}, 'راجع — '||i.name, -i.qty*i.price, j.id
+            FROM invoice_items i JOIN (SELECT id, no, date date_in, machine_id, customer_id, workshop_id FROM invoices WHERE kind='return') j ON j.id=i.invoice_id {JM}
+            WHERE i.kind='labor' AND {jw})
+            ORDER BY grp, date, o"),
             vec![("date", "تاريخ التصليح", 't'), ("no", "أمر الصيانة", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'),
                  ("customer", "المالك", 't'), ("work", "العمل المنجز", 't'), ("amount", "كلفة التصليح", 'm')],
             "أجور العمل"),
@@ -262,7 +271,8 @@ fn kpis(c: &Connection, from: &str, to: &str, w: i64) -> R<Value> {
         "jobs": n("SELECT COUNT(*) FROM jobs WHERE date_in BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3)")?,
         "invoices": n("SELECT COUNT(*) FROM invoices WHERE kind='sale' AND date BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3)")?,
         "due": n("SELECT (SELECT COALESCE(SUM(total-paid),0) FROM jobs WHERE date_in BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3))
-            + (SELECT COALESCE(SUM(total-paid),0) FROM invoices WHERE kind='sale' AND date BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3))")?,
+            + (SELECT COALESCE(SUM(total-paid),0) FROM invoices WHERE kind='sale' AND date BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3))
+            - (SELECT COALESCE(SUM(total-paid),0) FROM invoices WHERE kind='return' AND date BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3))")?,
     }))
 }
 

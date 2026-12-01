@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Plus, Truck, Pencil, Trash2, Wrench, History, LayoutGrid, List, ImagePlus, ReceiptText, ChevronDown, Printer } from 'lucide-react';
+import { Plus, Truck, Pencil, Trash2, Wrench, History, LayoutGrid, List, ImagePlus, ReceiptText, ChevronDown, Printer, Undo2 } from 'lucide-react';
 import { Page, SearchBox, Select, Modal, Field, Input, Empty, Tabs, useLoad, useUI } from '../components/ui.jsx';
 import { Art } from '../components/Invoice.jsx';
 import { printDoc, Doc, Grid } from '../components/Print.jsx';
 import { readImage } from '../lib/image.js';
+import { WarrantyTag } from '../components/Warranty.jsx';
 import { call } from '../lib/api.js';
 import { money, qty, dmy, daysTo } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
@@ -166,18 +167,23 @@ function MachineHistory({ id, onClose }) {
   const m = d.machine;
   const events = [
     ...d.jobs.map((j) => ({ k: `j${j.id}`, type: 'job', date: j.date_in, no: j.no, total: j.total, profit: j.profit, paid: j.paid, title: j.complaint || 'أمر صيانة', x: j })),
-    ...d.invoices.map((v) => ({ k: `v${v.id}`, type: v.kind, date: v.date, no: v.no, total: v.total, profit: v.profit, paid: v.paid, title: v.kind === 'quote' ? 'عرض أسعار' : 'فاتورة بيع', x: v })),
+    ...d.invoices.map((v) => ({ k: `v${v.id}`, type: v.kind, date: v.date, no: v.no, total: v.total, profit: v.profit, paid: v.paid, title: v.kind === 'quote' ? 'عرض أسعار' : v.kind === 'return' ? `راجع ${v.ref_kind === 'job' ? 'صيانة' : 'مواد'}${v.reason ? ' — ' + v.reason : ''}` : 'فاتورة بيع', x: v })),
   ].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const sum = (arr, k) => arr.reduce((a, x) => a + (+x[k] || 0), 0);
   const sales = d.invoices.filter((v) => v.kind === 'sale');
-  const stats = [['أوامر الصيانة', d.jobs.length], ['كلف الصيانة', money(sum(d.jobs, 'total'))], ['فواتير البيع', money(sum(sales, 'total'))],
-    ['صافي الربح', money(sum(d.jobs, 'profit') + sum(sales, 'profit'))], ['غير المسدد', money(sum(d.jobs, 'total') + sum(sales, 'total') - sum(d.jobs, 'paid') - sum(sales, 'paid'))]];
+  const rets = d.invoices.filter((v) => v.kind === 'return');
+  const stats = [['أوامر الصيانة', d.jobs.length], ['كلف الصيانة', money(sum(d.jobs, 'total') - sum(rets.filter((r) => r.ref_kind === 'job'), 'total'))],
+    ['فواتير البيع', money(sum(sales, 'total') - sum(rets.filter((r) => r.ref_kind !== 'job'), 'total'))],
+    ['صافي الربح', money(sum(d.jobs, 'profit') + sum(sales, 'profit') - sum(rets, 'profit'))],
+    ['غير المسدد', money(sum(d.jobs, 'total') + sum(sales, 'total') - sum(d.jobs, 'paid') - sum(sales, 'paid') - sum(rets, 'total') + sum(rets, 'paid'))]];
   const info = [['النوع', m.type_name], ['العائدية', m.customer], ['رقم الآلية', m.code], ['الشركة المصنعة', m.brand], ['الموديل / السنة', [m.model, m.year].filter(Boolean).join(' / ')],
     ['الشاصي', m.serial], ['اللوحة', m.plate], ['آخر صيانة', dmy(m.last_service)], ['الصيانة القادمة', dmy(m.next_service)]];
 
+  const wl = (w, date, ret) => (!ret && w ? <WarrantyTag w={w} from={date} /> : null);
   const lines = (e) => e.type === 'job'
-    ? [...e.x.parts.map((p) => ({ d: p.name, q: qty(p.qty), p: money(p.price), a: money(p.qty * p.price) })), ...e.x.labor.map((l) => ({ d: l.work || 'أجور عمل', q: '', p: '', a: money(l.amount) }))]
-    : e.x.items.map((i) => ({ d: [i.name, i.origin].filter(Boolean).join(' — '), q: `${qty(i.qty)} ${i.unit || ''}`, p: money(i.price), a: money(i.qty * i.price) }));
+    ? [...e.x.parts.map((p) => ({ d: p.name, q: qty(p.qty), p: money(p.price), a: money(p.qty * p.price), w: wl(p.warranty, e.date) })),
+      ...e.x.labor.map((l) => ({ d: l.work || 'أجور عمل', q: '', p: '', a: money(l.amount), w: wl(l.warranty, e.date) }))]
+    : e.x.items.map((i) => ({ d: [i.name, i.origin].filter(Boolean).join(' — '), q: `${qty(i.qty)} ${i.unit || ''}`, p: money(i.price), a: money(i.qty * i.price), w: wl(i.warranty, e.date, e.type !== 'sale') }));
 
   const print = () => printDoc(
     <Doc s={settings} title="السجل التاريخي للآلية" date={dmy(new Date().toLocaleDateString('en-CA'))} sign={['المدقق', 'المدير المفوض']} meta={info}
@@ -186,7 +192,7 @@ function MachineHistory({ id, onClose }) {
         <div key={e.k} style={{ marginTop: 12, breakInside: 'avoid' }}>
           <div style={{ fontWeight: 700, borderBottom: '1px solid #ccc', paddingBottom: 3 }}>{dmy(e.date)} — {e.title} — {e.no} — المجموع {money(e.total)}</div>
           {e.type === 'job' && e.x.diagnosis && <div style={{ fontSize: 11.5 }}>التشخيص: {e.x.diagnosis}</div>}
-          <Grid cols={[['d', 'التفاصيل'], ['q', 'العدد'], ['p', 'السعر'], ['a', 'المبلغ']]} rows={lines(e)} />
+          <Grid cols={[['d', 'التفاصيل'], ['q', 'العدد'], ['p', 'السعر'], ['a', 'المبلغ']]} rows={lines(e).map(({ w, ...r }) => r)} />
         </div>
       ))}
     </Doc>,
@@ -215,18 +221,18 @@ function MachineHistory({ id, onClose }) {
           {events.length === 0 && <p className="text-muted text-center py-8">لا توجد عمليات مسجلة على هذه الآلية بعد</p>}
           {events.map((e) => {
             const on = open[e.k];
-            const I = e.type === 'job' ? Wrench : ReceiptText;
+            const I = e.type === 'job' ? Wrench : e.type === 'return' ? Undo2 : ReceiptText;
             return (
               <div key={e.k} className="relative mb-3">
-                <span className={`absolute -right-5 top-3 w-[15px] h-[15px] rounded-full border-[3px] border-bg ${e.type === 'job' ? 'bg-accent' : 'bg-good'}`} />
+                <span className={`absolute -right-5 top-3 w-[15px] h-[15px] rounded-full border-[3px] border-bg ${e.type === 'job' ? 'bg-accent' : e.type === 'return' ? 'bg-bad' : 'bg-good'}`} />
                 <div className="box !shadow-none">
                   <button className="w-full flex items-center gap-3 px-4 py-2.5 text-right" onClick={() => setOpen({ ...open, [e.k]: !on })}>
-                    <I size={17} className={e.type === 'job' ? 'text-accent' : 'text-good'} />
+                    <I size={17} className={e.type === 'job' ? 'text-accent' : e.type === 'return' ? 'text-bad' : 'text-good'} />
                     <span className="num text-muted w-24">{dmy(e.date)}</span>
                     <span className="font-semibold flex-1 truncate">{e.title}</span>
                     {workshops.length > 1 && e.x.wsn && <span className="tag bg-raise border border-line text-muted !text-[11.5px]">{e.x.wsn}</span>}
                     <span className="num text-muted text-[12.5px]">{e.no}</span>
-                    <span className="num font-bold w-28 text-left">{money(e.total)}</span>
+                    <span className={`num font-bold w-28 text-left ${e.type === 'return' ? 'text-bad' : ''}`}>{e.type === 'return' ? '−' : ''}{money(e.total)}</span>
                     <ChevronDown size={16} className={`text-muted transition ${on ? 'rotate-180' : ''}`} />
                   </button>
                   {on && (
@@ -238,13 +244,13 @@ function MachineHistory({ id, onClose }) {
                         </div>
                       )}
                       <table className="grid-t">
-                        <thead><tr><th>التفاصيل</th><th>العدد</th><th>السعر</th><th>المبلغ</th></tr></thead>
-                        <tbody>{lines(e).map((l, i) => <tr key={i}><td>{l.d}</td><td className="num">{l.q}</td><td className="num">{l.p}</td><td className="num font-medium">{l.a}</td></tr>)}</tbody>
+                        <thead><tr><th>التفاصيل</th><th>العدد</th><th>السعر</th><th>المبلغ</th><th>الضمان</th></tr></thead>
+                        <tbody>{lines(e).map((l, i) => <tr key={i}><td>{l.d}</td><td className="num">{l.q}</td><td className="num">{l.p}</td><td className="num font-medium">{l.a}</td><td>{l.w}</td></tr>)}</tbody>
                       </table>
                       <div className="flex gap-6 mt-2 text-muted">
                         <span>المدفوع <b className="text-ink num">{money(e.paid)}</b></span>
-                        {e.type !== 'quote' && <span className="can-profit">صافي الربح <b className="text-good num">{money(e.profit)}</b></span>}
-                        <button className="mr-auto text-accent" onClick={() => go(e.type === 'job' ? 'jobs' : 'sales', { k: Date.now(), open: e.x.id })}>فتح المستند</button>
+                        {e.type === 'sale' || e.type === 'job' ? <span className="can-profit">صافي الربح <b className="text-good num">{money(e.profit)}</b></span> : null}
+                        <button className="mr-auto text-accent" onClick={() => go(e.type === 'job' ? 'jobs' : 'sales', { k: Date.now(), open: e.x.id, kind: e.type })}>فتح المستند</button>
                       </div>
                     </div>
                   )}

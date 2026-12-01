@@ -97,7 +97,7 @@ fn lookup_delete(s: S, table: String, id: i64) -> R<()> {
 #[tauri::command]
 fn customers_list(s: S, f: Value) -> R<Vec<Value>> {
     rows(&lock(&s), "SELECT c.*, (SELECT COUNT(*) FROM machines WHERE customer_id=c.id) machines,
-        (SELECT COALESCE(SUM(total-paid),0) FROM invoices WHERE customer_id=c.id AND kind='sale')
+        (SELECT COALESCE(SUM(CASE kind WHEN 'sale' THEN total-paid WHEN 'return' THEN paid-total ELSE 0 END),0) FROM invoices WHERE customer_id=c.id)
         + (SELECT COALESCE(SUM(j.total-j.paid),0) FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id WHERE COALESCE(j.customer_id,m.customer_id)=c.id) due
         FROM customers c WHERE ?1='' OR c.name LIKE '%'||?1||'%' OR c.phone LIKE '%'||?1||'%' ORDER BY c.name", [q(&f, "q")])
 }
@@ -134,14 +134,14 @@ fn machine_get(s: S, id: i64) -> R<Value> {
         LEFT JOIN customers c ON c.id=j.customer_id WHERE j.machine_id=?1 ORDER BY j.date_in DESC, j.id DESC"), [id])?;
     for j in jobs.iter_mut() {
         let jid = j["id"].as_i64().unwrap_or(0);
-        j["parts"] = json!(rows(&c, "SELECT code,name,qty,price,cost FROM job_parts WHERE job_id=?1 ORDER BY id", [jid])?);
-        j["labor"] = json!(rows(&c, "SELECT work,amount FROM job_labor WHERE job_id=?1 ORDER BY id", [jid])?);
+        j["parts"] = json!(rows(&c, "SELECT code,name,qty,price,cost,warranty FROM job_parts WHERE job_id=?1 ORDER BY id", [jid])?);
+        j["labor"] = json!(rows(&c, "SELECT work,amount,warranty FROM job_labor WHERE job_id=?1 ORDER BY id", [jid])?);
     }
     let mut invoices = rows(&c, &format!("SELECT v.*, {INV_PROFIT} profit, c.name customer, (SELECT name FROM workshops WHERE id=v.workshop_id) wsn FROM invoices v
         LEFT JOIN customers c ON c.id=v.customer_id WHERE v.machine_id=?1 ORDER BY v.date DESC, v.id DESC"), [id])?;
     for v in invoices.iter_mut() {
         let vid = v["id"].as_i64().unwrap_or(0);
-        v["items"] = json!(rows(&c, "SELECT name,origin,unit,qty,price,cost FROM invoice_items WHERE invoice_id=?1 ORDER BY id", [vid])?);
+        v["items"] = json!(rows(&c, "SELECT name,origin,unit,qty,price,cost,warranty FROM invoice_items WHERE invoice_id=?1 ORDER BY id", [vid])?);
     }
     let fits = rows(&c, "SELECT p.id,p.code,p.name,p.price,p.qty FROM parts p JOIN part_fits f ON f.part_id=p.id WHERE f.type_id=?1 ORDER BY p.name", [m["type_id"].as_i64().unwrap_or(0)])?;
     Ok(json!({ "machine": m, "jobs": jobs, "invoices": invoices, "fits": fits }))
@@ -180,7 +180,7 @@ fn part_save(s: S, item: Value, fits: Vec<i64>) -> R<i64> {
         Some(i) => one(&tx, "SELECT cost, price FROM parts WHERE id=?1", [i])?,
         None => Value::Null,
     };
-    let pid = upsert(&tx, "parts", &["code", "name", "category_id", "brand", "unit", "cost", "price", "qty", "min_qty", "location", "notes", "image"], &item)?;
+    let pid = upsert(&tx, "parts", &["code", "name", "category_id", "brand", "unit", "cost", "price", "qty", "min_qty", "location", "notes", "image", "warranty"], &item)?;
     let (cost, price) = (num(&item["cost"]), num(&item["price"]));
     if old.is_null() || num(&old["cost"]) != cost || num(&old["price"]) != price {
         tx.execute("INSERT INTO part_prices(part_id,date,cost,price) VALUES(?1,?2,?3,?4)", params![pid, today(), cost, price]).map_err(e)?;
@@ -224,8 +224,8 @@ fn write_items(c: &Connection, table: &str, fk: &str, owner: i64, items: &[Value
         if qt <= 0.0 { continue; }
         sum += qt * pr;
         // كلفة الشراء تُحفظ مع البند ليُحسب الربح حتى لو تغيّر سعر القطعة لاحقاً
-        c.execute(&format!("INSERT INTO {table}({fk},part_id,code,name,qty,price,cost) VALUES(?1,?2,?3,?4,?5,?6,COALESCE(?7,(SELECT cost FROM parts WHERE id=?2),0))"),
-            params![owner, it["part_id"].as_i64(), it["code"].as_str(), it["name"].as_str().unwrap_or(""), qt, pr, it["cost"].as_f64()]).map_err(e)?;
+        c.execute(&format!("INSERT INTO {table}({fk},part_id,code,name,qty,price,cost,warranty) VALUES(?1,?2,?3,?4,?5,?6,COALESCE(?7,(SELECT cost FROM parts WHERE id=?2),0),?8)"),
+            params![owner, it["part_id"].as_i64(), it["code"].as_str(), it["name"].as_str().unwrap_or(""), qt, pr, it["cost"].as_f64(), it["warranty"].as_str().filter(|x| !x.is_empty())]).map_err(e)?;
     }
     Ok(sum)
 }
@@ -255,8 +255,9 @@ fn job_get(s: S, id: i64) -> R<Value> {
     Ok(json!({
         "job": one(&c, "SELECT j.*, m.name machine, m.code machine_code, mt.name type_name, c.name customer, c.phone, c.address
             FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) WHERE j.id=?1", [id])?,
-        "parts": rows(&c, "SELECT part_id,code,name,qty,price,cost FROM job_parts WHERE job_id=?1 ORDER BY id", [id])?,
-        "labor": rows(&c, "SELECT work,amount FROM job_labor WHERE job_id=?1 ORDER BY id", [id])?,
+        "parts": rows(&c, "SELECT part_id,code,name,qty,price,cost,warranty FROM job_parts WHERE job_id=?1 ORDER BY id", [id])?,
+        "labor": rows(&c, "SELECT work,amount,warranty FROM job_labor WHERE job_id=?1 ORDER BY id", [id])?,
+        "returns": rows(&c, "SELECT id,no,date,total FROM invoices WHERE kind='return' AND ref_kind='job' AND ref_id=?1 ORDER BY id", [id])?,
     }))
 }
 
@@ -277,7 +278,7 @@ fn job_save(s: S, job: Value, parts: Vec<Value>, labor: Vec<Value>) -> R<i64> {
         j["workshop_id"] = json!(w);
         j["no"] = json!(next_no(&tx, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM jobs WHERE workshop_id=?1", "JOB", w)?);
     }
-    let jid = upsert(&tx, "jobs", &["no", "workshop_id", "customer_id", "machine_id", "date_in", "date_out", "status", "complaint", "diagnosis", "work_done", "discount", "paid"], &j)?;
+    let jid = upsert(&tx, "jobs", &["no", "workshop_id", "customer_id", "machine_id", "date_in", "date_out", "status", "complaint", "diagnosis", "work_done", "discount", "paid", "notes"], &j)?;
     let pt = write_items(&tx, "job_parts", "job_id", jid, &parts)?;
     stock(&tx, "job_parts", "job_id", jid, -1.0)?;
     let mut lt = 0.0;
@@ -285,7 +286,14 @@ fn job_save(s: S, job: Value, parts: Vec<Value>, labor: Vec<Value>) -> R<i64> {
         let a = num(&l["amount"]);
         if l["work"].as_str().unwrap_or("").trim().is_empty() && a == 0.0 { continue; }
         lt += a;
-        tx.execute("INSERT INTO job_labor(job_id,work,amount) VALUES(?1,?2,?3)", params![jid, l["work"].as_str(), a]).map_err(e)?;
+        let wk = l["work"].as_str().unwrap_or("").trim();
+        tx.execute("INSERT INTO job_labor(job_id,work,amount,warranty) VALUES(?1,?2,?3,?4)", params![jid, wk, a, l["warranty"].as_str().filter(|x| !x.is_empty())]).map_err(e)?;
+        // كل وصف عمل يُحفظ مرة واحدة بطاقةً جاهزة بآخر كلفة وضمان استُخدما
+        if !wk.is_empty() {
+            tx.execute("INSERT INTO labor_works(work,amount,warranty,uses,last) VALUES(?1,?2,?3,1,?4)
+                ON CONFLICT(work) DO UPDATE SET amount=excluded.amount, warranty=excluded.warranty, uses=uses+1, last=excluded.last",
+                params![wk, a, l["warranty"].as_str().filter(|x| !x.is_empty()), j["date_in"].as_str().unwrap_or("")]).map_err(e)?;
+        }
     }
     tx.execute("UPDATE jobs SET parts_total=?1, labor_total=?2, total=?1+?2-COALESCE(discount,0) WHERE id=?3", params![pt, lt, jid]).map_err(e)?;
     // آخر صيانة = تاريخ آخر أمر صيانة للآلية، ومنه يُحسب موعد الصيانة الدورية القادمة
@@ -308,6 +316,9 @@ pub fn sync_machine(c: &Connection, mid: i64) -> R<()> {
 #[tauri::command]
 fn job_delete(s: S, id: i64) -> R<()> {
     let mut c = lock(&s);
+    if scalar(&c, "SELECT COUNT(*) FROM invoices WHERE kind='return' AND ref_kind='job' AND ref_id=?1", [id])? > 0.0 {
+        return Err("لا يمكن حذف أمر صيانة سُجّل عليه راجع؛ احذف الراجع أولاً".into());
+    }
     let tx = c.transaction().map_err(e)?;
     stock(&tx, "job_parts", "job_id", id, 1.0)?;
     let mid: i64 = tx.query_row("SELECT COALESCE(machine_id,0) FROM jobs WHERE id=?1", [id], |r| r.get(0)).unwrap_or(0);
@@ -333,7 +344,8 @@ fn invoice_get(s: S, id: i64) -> R<Value> {
     Ok(json!({
         "invoice": one(&c, "SELECT v.*, c.name customer, c.phone, c.address, m.name machine, m.code machine_code, mt.name type_name
             FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id WHERE v.id=?1", [id])?,
-        "items": rows(&c, "SELECT part_id,code,name,origin,unit,qty,price,cost FROM invoice_items WHERE invoice_id=?1 ORDER BY id", [id])?,
+        "items": rows(&c, "SELECT part_id,code,name,origin,unit,qty,price,cost,warranty,kind,src_line FROM invoice_items WHERE invoice_id=?1 ORDER BY id", [id])?,
+        "returns": rows(&c, "SELECT id,no,date,total FROM invoices WHERE kind='return' AND ref_kind='sale' AND ref_id=?1 ORDER BY id", [id])?,
     }))
 }
 
@@ -363,8 +375,8 @@ fn invoice_save(s: S, inv: Value, items: Vec<Value>) -> R<i64> {
         let (qt, pr) = (num(&it["qty"]), num(&it["price"]));
         if qt <= 0.0 || it["name"].as_str().unwrap_or("").trim().is_empty() { continue; }
         t += qt * pr;
-        tx.execute("INSERT INTO invoice_items(invoice_id,part_id,code,name,origin,unit,qty,price,cost) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
-            params![vid, it["part_id"].as_i64(), it["code"].as_str(), it["name"].as_str(), it["origin"].as_str(), it["unit"].as_str(), qt, pr, num(&it["cost"])]).map_err(e)?;
+        tx.execute("INSERT INTO invoice_items(invoice_id,part_id,code,name,origin,unit,qty,price,cost,warranty) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+            params![vid, it["part_id"].as_i64(), it["code"].as_str(), it["name"].as_str(), it["origin"].as_str(), it["unit"].as_str(), qt, pr, num(&it["cost"]), it["warranty"].as_str().filter(|x| !x.is_empty())]).map_err(e)?;
     }
     tx.execute("UPDATE invoices SET total=?1-COALESCE(discount,0) WHERE id=?2", params![t, vid]).map_err(e)?;
     tx.commit().map_err(e)?;
@@ -374,7 +386,117 @@ fn invoice_save(s: S, inv: Value, items: Vec<Value>) -> R<i64> {
 #[tauri::command]
 fn invoice_delete(s: S, id: i64) -> R<()> {
     let c = lock(&s);
+    if scalar(&c, "SELECT COUNT(*) FROM invoices WHERE kind='return' AND ref_kind='sale' AND ref_id=?1", [id])? > 0.0 {
+        return Err("لا يمكن حذف فاتورة سُجّل عليها راجع؛ احذف الراجع أولاً".into());
+    }
     c.execute("DELETE FROM invoices WHERE id=?1", [id]).map(|_| ()).map_err(e)
+}
+
+/* ---------- الراجع: إرجاع مواد من فاتورة بيع أو أعمال من أمر صيانة ---------- */
+
+/// سطور المستند الأصلي مع ما أُرجع منها سابقاً، ليُحدَّد ما يمكن إرجاعه
+#[tauri::command]
+fn return_source(s: S, kind: String, id: i64, except: Option<i64>) -> R<Value> {
+    let c = lock(&s);
+    let ex = except.unwrap_or(0);
+    let done = "(SELECT COALESCE(SUM(ri.qty),0) FROM invoice_items ri JOIN invoices r ON r.id=ri.invoice_id WHERE r.kind='return' AND r.id<>?2 AND ri.src_line=";
+    let (head, lines) = if kind == "job" {
+        (one(&c, "SELECT j.id, j.no, j.date_in date, j.customer_id, j.machine_id, c.name customer, c.address, m.name machine, m.code machine_code, mt.name type_name
+            FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) WHERE j.id=?1", [id])?,
+         rows(&c, &format!("SELECT 'l:'||l.id src_line, 'labor' kind, NULL part_id, COALESCE(NULLIF(l.work,''),'أجور عمل') name, '' origin, '' unit, 1 qty, l.amount price, 0 cost, l.warranty,
+                {done}'l:'||l.id) returned FROM job_labor l WHERE l.job_id=?1 AND l.amount>0
+            UNION ALL SELECT 'p:'||p.id, 'part', p.part_id, p.name, '', '', p.qty, p.price, p.cost, p.warranty, {done}'p:'||p.id) FROM job_parts p WHERE p.job_id=?1"), params![id, ex])?)
+    } else {
+        (one(&c, "SELECT v.id, v.no, v.date, v.customer_id, v.machine_id, c.name customer, c.address, m.name machine, m.code machine_code, mt.name type_name
+            FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id WHERE v.id=?1 AND v.kind='sale'", [id])?,
+         rows(&c, &format!("SELECT 'i:'||i.id src_line, 'part' kind, i.part_id, i.name, i.origin, i.unit, i.qty, i.price, i.cost, i.warranty, {done}'i:'||i.id) returned
+            FROM invoice_items i WHERE i.invoice_id=?1 ORDER BY i.id"), params![id, ex])?)
+    };
+    if head.is_null() { return Err("المستند الأصلي غير موجود".into()); }
+    Ok(json!({ "doc": head, "lines": lines }))
+}
+
+/// المستندات التي يمكن الإرجاع منها: فواتير البيع وأوامر الصيانة في الورشة الحالية
+#[tauri::command]
+fn return_docs(s: S, q: String) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT * FROM (
+        SELECT 'sale' kind, v.id, v.no, v.date, v.total, c.name customer, m.name machine FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id
+          LEFT JOIN machines m ON m.id=v.machine_id WHERE v.kind='sale' AND v.workshop_id=?2
+        UNION ALL SELECT 'job', j.id, j.no, j.date_in, j.total, c.name, m.name FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id
+          LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) WHERE j.workshop_id=?2)
+        WHERE ?1='' OR no LIKE '%'||?1||'%' OR customer LIKE '%'||?1||'%' OR machine LIKE '%'||?1||'%' ORDER BY date DESC, id DESC LIMIT 60", params![q, ws(&s)])
+}
+
+#[tauri::command]
+fn returns_list(s: S, q: String) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT r.id, r.no, r.date, r.total, r.paid, r.ref_kind, r.reason, c.name customer, m.name machine,
+        CASE r.ref_kind WHEN 'job' THEN (SELECT no FROM jobs WHERE id=r.ref_id) ELSE (SELECT no FROM invoices WHERE id=r.ref_id) END ref_no,
+        (SELECT COUNT(*) FROM invoice_items WHERE invoice_id=r.id) items
+        FROM invoices r LEFT JOIN customers c ON c.id=r.customer_id LEFT JOIN machines m ON m.id=r.machine_id
+        WHERE r.kind='return' AND r.workshop_id=?2 AND (?1='' OR r.no LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%' OR m.name LIKE '%'||?1||'%')
+        ORDER BY r.date DESC, r.id DESC LIMIT 1000", params![q, ws(&s)])
+}
+
+#[tauri::command]
+fn return_save(s: S, ret: Value, items: Vec<Value>) -> R<i64> {
+    let w = ws(&s);
+    let mut c = lock(&s);
+    let tx = c.transaction().map_err(e)?;
+    let mut r = ret.clone();
+    r["kind"] = json!("return");
+    let rk = if r["ref_kind"] == "job" { "job" } else { "sale" };
+    r["ref_kind"] = json!(rk);
+    let self_id = r["id"].as_i64().unwrap_or(0);
+    match r["id"].as_i64() {
+        Some(i) => {
+            tx.execute("DELETE FROM invoice_items WHERE invoice_id=?1", [i]).map_err(e)?;
+            r["workshop_id"] = json!(scalar(&tx, "SELECT workshop_id FROM invoices WHERE id=?1", [i])? as i64);
+        }
+        None => {
+            r["workshop_id"] = json!(w);
+            r["no"] = json!(next_no(&tx, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM invoices WHERE kind='return' AND workshop_id=?1", "RET", w)?);
+        }
+    }
+    let rid = upsert(&tx, "invoices", &["no", "workshop_id", "kind", "date", "customer_id", "machine_id", "ref_kind", "ref_id", "reason", "paid", "notes"], &r)?;
+    let mut t = 0.0;
+    for it in &items {
+        let (qt, pr) = (num(&it["qty"]), num(&it["price"]));
+        if qt <= 0.0 { continue; }
+        let src = it["src_line"].as_str().unwrap_or("");
+        // لا يُرجع أكثر مما في المستند الأصلي مطروحاً منه ما أُرجع سابقاً
+        let (tbl, lid) = match src.split_once(':') { Some(("i", x)) => ("invoice_items", x), Some(("l", x)) => ("job_labor", x), Some(("p", x)) => ("job_parts", x), _ => ("", "") };
+        if tbl.is_empty() { return Err("سطر غير معروف في الراجع".into()); }
+        let orig = scalar(&tx, &format!("SELECT {} FROM {tbl} WHERE id=?1", if tbl == "job_labor" { "1" } else { "qty" }), [lid])?;
+        let prev = scalar(&tx, "SELECT COALESCE(SUM(ri.qty),0) FROM invoice_items ri JOIN invoices x ON x.id=ri.invoice_id WHERE x.kind='return' AND x.id<>?2 AND ri.src_line=?1", params![src, self_id])?;
+        if qt > orig - prev + 1e-9 {
+            return Err(format!("الكمية المرجعة من «{}» أكبر من المتبقي ({})", it["name"].as_str().unwrap_or(""), orig - prev));
+        }
+        t += qt * pr;
+        tx.execute("INSERT INTO invoice_items(invoice_id,part_id,name,origin,unit,qty,price,cost,warranty,kind,src_line) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+            params![rid, it["part_id"].as_i64(), it["name"].as_str(), it["origin"].as_str(), it["unit"].as_str(), qt, pr, num(&it["cost"]), it["warranty"].as_str(), it["kind"].as_str(), src]).map_err(e)?;
+    }
+    if t <= 0.0 { return Err("حدد كمية مرجعة لمادة أو عمل واحد على الأقل".into()); }
+    tx.execute("UPDATE invoices SET total=?1, discount=0 WHERE id=?2", params![t, rid]).map_err(e)?;
+    tx.commit().map_err(e)?;
+    Ok(rid)
+}
+
+/// بطاقات أوصاف العمل المحفوظة
+#[tauri::command]
+fn works_list(s: S) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT * FROM labor_works ORDER BY uses DESC, work", [])
+}
+
+#[tauri::command]
+fn work_delete(s: S, id: i64) -> R<()> {
+    lock(&s).execute("DELETE FROM labor_works WHERE id=?1", [id]).map(|_| ()).map_err(e)
+}
+
+/// الملاحظات المكتوبة عند الطباعة تُحفظ مع المستند
+#[tauri::command]
+fn doc_notes(s: S, kind: String, id: i64, notes: String) -> R<()> {
+    let t = if kind == "job" { "jobs" } else { "invoices" };
+    lock(&s).execute(&format!("UPDATE {t} SET notes=NULLIF(?1,'') WHERE id=?2"), params![notes.trim(), id]).map(|_| ()).map_err(e)
 }
 
 /* ---------- العمال وأجورهم (لكل ورشة عمالها) ---------- */
@@ -681,11 +803,13 @@ fn dashboard(s: S) -> R<Value> {
         "stock_value": scalar(&c, "SELECT SUM(qty*cost) FROM parts WHERE qty>0", [])?,
         "low": scalar(&c, "SELECT COUNT(*) FROM parts WHERE qty<=min_qty", [])?,
         "month_count": scalar(&c, &format!("SELECT COUNT(*) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)={m}"), [w])?,
-        "month_sales": scalar(&c, &format!("SELECT SUM(total) FROM invoices WHERE workshop_id=?1 AND kind='sale' AND substr(date,1,7)={m}"), [w])?,
-        "month_jobs": scalar(&c, &format!("SELECT SUM(total) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)={m}"), [w])?,
+        "month_sales": scalar(&c, &format!("SELECT SUM(CASE WHEN kind='sale' THEN total ELSE -total END) FROM invoices WHERE workshop_id=?1 AND (kind='sale' OR (kind='return' AND ref_kind='sale')) AND substr(date,1,7)={m}"), [w])?,
+        "month_jobs": scalar(&c, &format!("SELECT (SELECT COALESCE(SUM(total),0) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)={m})
+            - (SELECT COALESCE(SUM(total),0) FROM invoices WHERE workshop_id=?1 AND kind='return' AND ref_kind='job' AND substr(date,1,7)={m})"), [w])?,
         "month_labor": scalar(&c, &format!("SELECT SUM(labor_total) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)={m}"), [w])?,
         "month_profit": scalar(&c, &format!("SELECT (SELECT COALESCE(SUM({JOB_PROFIT}),0) FROM jobs j WHERE j.workshop_id=?1 AND substr(j.date_in,1,7)={m})
-            + (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.workshop_id=?1 AND v.kind='sale' AND substr(v.date,1,7)={m})"), [w])?,
+            + (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.workshop_id=?1 AND v.kind='sale' AND substr(v.date,1,7)={m})
+            - (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.workshop_id=?1 AND v.kind='return' AND substr(v.date,1,7)={m})"), [w])?,
         "month_expenses": scalar(&c, &format!("SELECT SUM(amount) FROM expenses WHERE workshop_id=?1 AND substr(date,1,7)={m}"), [w])?,
         "month_wages": scalar(&c, &format!("SELECT SUM(e.amount) FROM worker_entries e JOIN workers w ON w.id=e.worker_id
             WHERE w.workshop_id=?1 AND e.kind IN ('earn','bonus') AND substr(e.date,1,7)={m}"), [w])?,
@@ -696,10 +820,11 @@ fn dashboard(s: S) -> R<Value> {
         "low_list": rows(&c, "SELECT id,code,name,qty,min_qty,unit FROM parts WHERE qty<=min_qty ORDER BY qty-min_qty LIMIT 8", [])?,
         "trend": rows(&c, &format!("WITH RECURSIVE mo(k,i) AS (SELECT strftime('%Y-%m','now','localtime'),0 UNION ALL
             SELECT strftime('%Y-%m',date('now','localtime','start of month','-'||(i+1)||' months')),i+1 FROM mo WHERE i<5)
-            SELECT k month, (SELECT COALESCE(SUM(total),0) FROM invoices WHERE workshop_id=?1 AND kind='sale' AND substr(date,1,7)=k) sales,
+            SELECT k month, (SELECT COALESCE(SUM(CASE WHEN kind='sale' THEN total ELSE -total END),0) FROM invoices WHERE workshop_id=?1 AND (kind='sale' OR (kind='return' AND ref_kind='sale')) AND substr(date,1,7)=k) sales,
             (SELECT COALESCE(SUM(total),0) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)=k) jobs,
             (SELECT COALESCE(SUM({JOB_PROFIT}),0) FROM jobs j WHERE j.workshop_id=?1 AND substr(j.date_in,1,7)=k)
-            + (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.workshop_id=?1 AND v.kind='sale' AND substr(v.date,1,7)=k) profit FROM mo ORDER BY k"), [w])?,
+            + (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.workshop_id=?1 AND v.kind='sale' AND substr(v.date,1,7)=k)
+            - (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.workshop_id=?1 AND v.kind='return' AND substr(v.date,1,7)=k) profit FROM mo ORDER BY k"), [w])?,
     }))
 }
 
@@ -774,6 +899,7 @@ pub fn run() {
             customers_list, customer_save, customer_delete, machines_list, machine_get, machine_save, machine_delete,
             parts_list, part_save, part_delete, part_prices, jobs_list, job_get, job_save, job_delete,
             invoices_list, invoice_get, invoice_save, invoice_delete, dashboard,
+            return_source, return_docs, returns_list, return_save, works_list, work_delete, doc_notes,
             workers_list, worker_save, worker_ids, worker_delete, worker_entries, entry_save, entry_delete,
             workshops_list, workshop_save, workshop_delete, workshop_use, designs_get, designs_set, ui_zoom, exec_report,
             auth_state, auth_setup, login, logout, users_list, user_save, user_delete, password_change, expenses_list, expense_save, expense_delete, report_run, export_xlsx, backup, restore, db_path
@@ -860,5 +986,15 @@ mod tests {
         assert_eq!(scalar(&c, "SELECT COUNT(*) FROM worker_entries e JOIN workers w ON w.id=e.worker_id WHERE w.name='ج'", []).unwrap(), 0.0);
         accrue(&c, 1, d("2026-12-03")).unwrap();
         assert_eq!(scalar(&c, "SELECT COUNT(*) FROM worker_entries WHERE auto=1", []).unwrap(), 7.0);
+
+        // راجع مادتين من فاتورة البيع 1 (3 فلاتر بسعر 15 وكلفة 10): يُطرح من الإيراد والربح
+        let before = report::run(&c, &json!({"kind":"profit","group":"none","from":"2026-12-01","to":"2026-12-31"})).unwrap();
+        c.execute_batch("INSERT INTO invoices(id,no,kind,date,ref_kind,ref_id,workshop_id,total) VALUES(50,'RET-0001','return','2026-12-02','sale',1,1,30);
+            INSERT INTO invoice_items(invoice_id,name,qty,price,cost,kind,src_line) VALUES(50,'فلتر زيت',2,15,10,'part','i:1');").unwrap();
+        let after = report::run(&c, &json!({"kind":"profit","group":"none","from":"2026-12-01","to":"2026-12-31"})).unwrap();
+        assert_eq!(num(&before["totals"]["revenue"]) - num(&after["totals"]["revenue"]), 30.0);
+        assert_eq!(num(&before["totals"]["profit"]) - num(&after["totals"]["profit"]), 10.0);
+        report::run(&c, &json!({"kind":"labor","group":"month"})).unwrap();
+        report::exec(&c, "2026-12-01".into(), "2026-12-31".into(), 0).unwrap();
     }
 }

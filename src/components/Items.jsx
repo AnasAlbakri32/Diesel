@@ -3,6 +3,7 @@ import { Trash2, Search, Plus } from 'lucide-react';
 import { useLoad } from './ui.jsx';
 import { call } from '../lib/api.js';
 import { money, qty } from '../lib/fmt.js';
+import { WarrantyInput } from './Warranty.jsx';
 
 /**
  * جدول بنود المواد. القطع المناسبة لنوع الآلية تظهر أولاً.
@@ -24,7 +25,7 @@ export default function Items({ items, onChange, typeId, free }) {
   const add = (p) => {
     const i = items.findIndex((x) => x.part_id === p.id);
     if (i >= 0) onChange(items.map((x, j) => (j === i ? { ...x, qty: +x.qty + 1 } : x)));
-    else onChange([...items, { part_id: p.id, code: p.code, name: p.name, origin: p.brand, unit: p.unit, qty: 1, price: p.price, cost: p.cost }]);
+    else onChange([...items, { part_id: p.id, code: p.code, name: p.name, origin: p.brand, unit: p.unit, qty: 1, price: p.price, cost: p.cost, warranty: p.warranty }]);
     setQ(''); setHi(0);
   };
   const addFree = () => { if (q.trim()) { onChange([...items, { name: q.trim(), origin: '', unit: 'قطعة', qty: 1, price: 0, cost: 0 }]); setQ(''); } };
@@ -71,12 +72,12 @@ export default function Items({ items, onChange, typeId, free }) {
           <thead><tr>
             {!free && <th className="w-32">الرمز</th>}
             <th>{free ? 'اسم المادة' : 'القطعة'}</th>
-            {free && <><th className="w-[13%]">المنشأ</th><th className="w-[10%]">الوحدة</th></>}
-            <th className={free ? 'w-[8%]' : 'w-24'}>الكمية</th>{free && <th className="can-profit w-[12%]" title="لا يظهر في الفاتورة المطبوعة">سعر الشراء</th>}<th className={free ? 'w-[12%]' : 'w-32'}>{free ? 'سعر البيع' : 'السعر'}</th>
-            <th className={free ? 'w-[13%]' : 'w-36'}>{free ? 'الإجمالي' : 'المبلغ'}</th><th className="w-10" />
+            {free && <><th className="w-[11%]">المنشأ</th><th className="w-[8%]">الوحدة</th></>}
+            <th className={free ? 'w-[7%]' : 'w-24'}>الكمية</th>{free && <th className="can-profit w-[11%]" title="لا يظهر في الفاتورة المطبوعة">سعر الشراء</th>}<th className={free ? 'w-[11%]' : 'w-32'}>{free ? 'سعر البيع' : 'السعر'}</th>{free && <th className="w-[14%]">الضمان</th>}
+            <th className={free ? 'w-[12%]' : 'w-36'}>{free ? 'الإجمالي' : 'المبلغ'}</th><th className="w-10" />
           </tr></thead>
           <tbody>
-            {items.length === 0 && <tr><td colSpan={7} className="text-center text-muted py-6">لم تُضف مواد بعد</td></tr>}
+            {items.length === 0 && <tr><td colSpan={9} className="text-center text-muted py-6">لم تُضف مواد بعد</td></tr>}
             {items.map((x, i) => (
               <tr key={i}>
                 {!free && <td className="num text-muted">{x.code}</td>}
@@ -88,12 +89,13 @@ export default function Items({ items, onChange, typeId, free }) {
                 <td><input className={`${cell} num`} type="number" min="0" value={x.qty} onChange={(e) => upd(i, 'qty', +e.target.value)} /></td>
                 {free && <td className="can-profit"><input className={`${cell} num !bg-card`} type="number" min="0" value={x.cost ?? 0} onChange={(e) => upd(i, 'cost', +e.target.value)} /></td>}
                 <td><input className={`${cell} num`} type="number" min="0" value={x.price} onChange={(e) => upd(i, 'price', +e.target.value)} /></td>
+                {free && <td><WarrantyInput small value={x.warranty} onChange={(v) => upd(i, 'warranty', v)} /></td>}
                 <td className="num font-semibold">{money(x.qty * x.price)}</td>
                 <td><button className="can-del btn btn-ghost btn-sm !px-1.5 text-bad" onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 size={15} /></button></td>
               </tr>
             ))}
           </tbody>
-          {items.length > 0 && <tfoot><tr><td colSpan={free ? 5 : 4} className="px-3 py-2 text-muted">المجموع</td>{free && <td className="can-profit" />}<td className="px-3 num font-bold">{money(total)}</td><td /></tr></tfoot>}
+          {items.length > 0 && <tfoot><tr><td colSpan={free ? 5 : 4} className="px-3 py-2 text-muted">المجموع</td>{free && <td className="can-profit" />}{free && <td />}<td className="px-3 num font-bold">{money(total)}</td><td /></tr></tfoot>}
         </table>
       </div>
     </div>

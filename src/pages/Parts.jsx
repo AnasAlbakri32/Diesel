@@ -4,6 +4,7 @@ import { Page, SearchBox, Select, Modal, Field, Input, Area, Empty, useLoad, use
 import { call } from '../lib/api.js';
 import { money, qty, dmy } from '../lib/fmt.js';
 import { readImage } from '../lib/image.js';
+import { WarrantyInput } from '../components/Warranty.jsx';
 import { useData } from '../App.jsx';
 
 export default function Parts() {
@@ -97,6 +98,7 @@ function PartForm({ item, onClose, onSaved }) {
         <Field label="الوحدة"><Input value={p.unit} onChange={set('unit')} /></Field>
         <Field label="مكان الخزن"><Input value={p.location} onChange={set('location')} placeholder="رف / مخزن" /></Field>
         <Field label="حد الطلب"><Input type="number" value={p.min_qty} onChange={set('min_qty')} /></Field>
+        <Field label="الضمان الافتراضي عند البيع"><WarrantyInput value={p.warranty} onChange={(warranty) => setP((o) => ({ ...o, warranty }))} /></Field>
         <Field label="الرصيد الحالي"><Input type="number" value={p.qty} onChange={set('qty')} /></Field>
         <Field label="سعر الكلفة"><Input type="number" value={p.cost} onChange={set('cost')} /></Field>
         <Field label="سعر البيع"><Input type="number" value={p.price} onChange={set('price')} /></Field>
