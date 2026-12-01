@@ -238,3 +238,53 @@ fn write_totals(ws: &mut rust_xlsxwriter::Worksheet, row: u32, cols: &[Value], t
     }
     Ok(())
 }
+
+/* ---------- تقرير الإدارة العليا ---------- */
+
+fn expense_lines() -> &'static str {
+    "SELECT x.date, COALESCE(NULLIF(x.category,''),'متفرقة') category, x.amount, w.name wsn FROM expenses x LEFT JOIN workshops w ON w.id=x.workshop_id
+       WHERE x.date BETWEEN ?1 AND ?2 AND (?3=0 OR x.workshop_id=?3)
+     UNION ALL SELECT e.date, 'أجور العمال', e.amount, w.name FROM worker_entries e JOIN workers wk ON wk.id=e.worker_id LEFT JOIN workshops w ON w.id=wk.workshop_id
+       WHERE e.kind IN ('earn','bonus') AND e.date BETWEEN ?1 AND ?2 AND (?3=0 OR wk.workshop_id=?3)"
+}
+
+fn kpis(c: &Connection, from: &str, to: &str, w: i64) -> R<Value> {
+    let p = params![from, to, w];
+    let l = crate::db::one(c, &format!("SELECT COALESCE(SUM(revenue),0) revenue, COALESCE(SUM(cost),0) cost,
+        COALESCE(SUM(CASE WHEN src='صيانة' THEN revenue END),0) maint, COALESCE(SUM(CASE WHEN src='بيع' THEN revenue END),0) sales,
+        COALESCE(SUM(CASE WHEN cat='أجور عمل' THEN revenue END),0) labor FROM ({})", lines()), p)?;
+    let ex = crate::db::scalar(c, &format!("SELECT SUM(amount) FROM ({})", expense_lines()), params![from, to, w])?;
+    let n = |sql: &str| crate::db::scalar(c, sql, params![from, to, w]);
+    let (rev, cost) = (num(&l["revenue"]), num(&l["cost"]));
+    Ok(json!({
+        "revenue": rev, "cost": cost, "gross": rev - cost, "expenses": ex, "net": rev - cost - ex,
+        "maint": l["maint"], "sales": l["sales"], "labor": l["labor"],
+        "jobs": n("SELECT COUNT(*) FROM jobs WHERE date_in BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3)")?,
+        "invoices": n("SELECT COUNT(*) FROM invoices WHERE kind='sale' AND date BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3)")?,
+        "due": n("SELECT (SELECT COALESCE(SUM(total-paid),0) FROM jobs WHERE date_in BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3))
+            + (SELECT COALESCE(SUM(total-paid),0) FROM invoices WHERE kind='sale' AND date BETWEEN ?1 AND ?2 AND (?3=0 OR workshop_id=?3))")?,
+    }))
+}
+
+/// ملخص تنفيذي: المؤشرات مقارنةً بالفترة السابقة، الاتجاه الشهري، وأعلى الزبائن والآليات والمواد والمصاريف
+pub fn exec(c: &Connection, from: String, to: String, w: i64) -> R<Value> {
+    let d = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(e);
+    let (a, b) = (d(&from)?, d(&to)?);
+    let days = (b - a).num_days() + 1;
+    let (pa, pb) = (a - chrono::Duration::days(days), a - chrono::Duration::days(1));
+    let p = params![from, to, w];
+    let top = |sel: &str, filter: &str, order: &str| rows(c, &format!("SELECT {sel} FROM ({}) WHERE {filter} GROUP BY 1 ORDER BY {order} DESC LIMIT 8", lines()), params![from, to, w]);
+    Ok(json!({
+        "now": kpis(c, &from, &to, w)?,
+        "prev": kpis(c, &pa.to_string(), &pb.to_string(), w)?,
+        "prev_range": [pa.to_string(), pb.to_string()],
+        "months": rows(c, &format!("SELECT m month, SUM(revenue) revenue, SUM(cost) cost, SUM(expense) expense, SUM(revenue)-SUM(cost)-SUM(expense) net FROM (
+            SELECT substr(date,1,7) m, revenue, cost, 0 expense FROM ({}) UNION ALL SELECT substr(date,1,7), 0, 0, amount FROM ({})) GROUP BY m ORDER BY m", lines(), expense_lines()), p)?,
+        "customers": top("customer name, SUM(revenue) revenue, SUM(revenue-cost) profit, COUNT(DISTINCT no) docs", "cat<>'خصم'", "revenue")?,
+        "machines": top("machine name, SUM(revenue) revenue, SUM(revenue-cost) profit, COUNT(DISTINCT no) docs", "src='صيانة' AND machine NOT LIKE '%بدون آلية'", "revenue")?,
+        "materials": top("name, SUM(qty) qty, SUM(revenue) revenue, SUM(revenue-cost) profit", "cat NOT IN ('أجور عمل','خصم')", "revenue")?,
+        "expense_cats": rows(c, &format!("SELECT category name, SUM(amount) amount FROM ({}) GROUP BY 1 ORDER BY 2 DESC", expense_lines()), p)?,
+        "workshops": rows(c, &format!("SELECT wsn name, SUM(revenue) revenue, SUM(cost) cost, SUM(expense) expense, SUM(revenue)-SUM(cost)-SUM(expense) net FROM (
+            SELECT wsn, revenue, cost, 0 expense FROM ({}) UNION ALL SELECT wsn, 0, 0, amount FROM ({})) GROUP BY wsn ORDER BY net DESC", lines(), expense_lines()), p)?,
+    }))
+}

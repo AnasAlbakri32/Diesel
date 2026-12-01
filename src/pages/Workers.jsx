@@ -33,7 +33,7 @@ export default function Workers() {
     <Page title="أجور العمال" sub="العمال وأجورهم اليومية أو الشهرية، الاستحقاقات والسلف والصرف ورصيد كل عامل"
       actions={<button className="can-edit btn btn-main" onClick={() => setEdit({ wage_type: 'daily', active: 1 })}><Plus size={17} />عامل جديد</button>}>
       {list?.length === 0 ? <div className="box"><Empty icon={HardHat} text="لم يُسجَّل أي عامل بعد" action={<button className="btn" onClick={() => setEdit({ wage_type: 'daily', active: 1 })}>تسجيل عامل</button>} /></div> : (
-        <div className="flex-1 min-h-0 flex gap-4">
+        <div className="flex-1 min-h-0 flex gap-3">
           <aside className="w-80 shrink-0 flex flex-col gap-3 min-h-0">
             <div className="box px-4 py-3 flex items-center gap-3"><Wallet size={20} className="text-accent" />
               <div><div className="lbl !mb-0">مجموع المستحق للعمال</div><div className="font-bold num head">{money(due)}</div></div></div>
@@ -71,7 +71,7 @@ function WorkerForm({ item, onClose, onSaved }) {
   return (
     <Modal title={item.id ? 'تعديل بيانات العامل' : 'عامل جديد'} onClose={onClose}
       footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
-      <div className="grid grid-cols-2 gap-4 items-start">
+      <div className="grid grid-cols-2 gap-3 items-start">
         <Field label="الاسم *" className="col-span-2"><Input autoFocus value={w.name} onChange={set('name')} /></Field>
         <Field label="المهنة"><Input value={w.craft} onChange={set('craft')} placeholder="فني محركات، كهربائي، حداد…" /></Field>
         <Field label="أرقام الهاتف"><Phones value={w.phone} onChange={(phone) => setW({ ...w, phone })} /></Field>
@@ -117,8 +117,8 @@ function Ledger({ w, onChanged, onEdit, onDelete }) {
   );
 
   return (
-    <section className="flex-1 min-w-0 flex flex-col gap-4">
-      <div className="box p-5 flex items-center gap-5">
+    <section className="flex-1 min-w-0 flex flex-col gap-3">
+      <div className="box p-4 flex items-center gap-3">
         <div className="flex-1">
           <h2 className="text-[19px] font-bold">{w.name}</h2>
           <div className="text-muted text-[13px]">{[w.craft, phonesText(w.phone), `أجر ${WAGE[w.wage_type]} ${money(w.rate)}`].filter(Boolean).join(' · ')}</div>
@@ -163,7 +163,7 @@ function Ledger({ w, onChanged, onEdit, onDelete }) {
       {e && (
         <Modal title={KINDS[e.kind].label} onClose={() => setE(null)}
           footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setE(null)}>إلغاء</button></>}>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <Field label="التاريخ"><Input type="date" value={e.date} onChange={(x) => setE({ ...e, date: x.target.value })} /></Field>
             <Field label="نوع الحركة">
               <select className="ctl" value={e.kind} onChange={(x) => setE({ ...e, kind: x.target.value })}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}</select>

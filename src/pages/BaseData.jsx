@@ -34,9 +34,9 @@ function Workshops() {
         <p className="text-muted text-[13.5px]">كل ورشة لها أوامر صيانتها وفواتيرها وعمالها وترقيمها وتصميم فواتيرها، وتشترك الورش في الآليات وقطع الغيار والزبائن.</p>
         <button className="can-edit btn btn-main mr-auto" onClick={() => setEdit({})}><Plus size={17} />ورشة جديدة</button>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4 content-start overflow-auto">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-3 content-start overflow-auto">
         {workshops.map((w) => (
-          <article key={w.id} className={`box p-5 flex flex-col gap-3 ${w.id === ws.id ? '!border-accent' : ''}`}>
+          <article key={w.id} className={`box p-4 flex flex-col gap-3 ${w.id === ws.id ? '!border-accent' : ''}`}>
             <div className="flex items-center gap-3">
               {w.logo ? <img src={w.logo} alt="" className="w-11 h-11 rounded-ctl object-cover" /> : <span className="w-11 h-11 rounded-ctl bg-soft text-accent grid place-items-center"><Building2 size={21} /></span>}
               <div className="flex-1 min-w-0"><div className="font-bold truncate">{w.name}</div><div className="text-[12.5px] text-muted truncate">{w.address || '—'}</div></div>
@@ -57,7 +57,7 @@ function Workshops() {
       {edit && (
         <Modal title={edit.id ? 'تعديل بيانات الورشة' : 'ورشة جديدة'} onClose={() => setEdit(null)}
           footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
-          <div className="grid grid-cols-2 gap-4 items-start">
+          <div className="grid grid-cols-2 gap-3 items-start">
             <Field label="اسم الورشة *" className="col-span-2"><Input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
             <Field label="أرقام الهاتف"><Phones value={edit.phone} onChange={(phone) => setEdit({ ...edit, phone })} /></Field>
             <Field label="العنوان"><Input value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></Field>
@@ -86,7 +86,7 @@ function Lookup({ table }) {
   };
 
   return (
-    <div className="box p-5 max-w-2xl">
+    <div className="box p-4 max-w-2xl">
       <form className="flex gap-2 mb-4" onSubmit={(e) => { e.preventDefault(); name.trim() && save({ name }); }}>
         <input className="ctl" value={name} onChange={(e) => setName(e.target.value)}
           placeholder={table === 'machine_types' ? 'نوع جديد، مثل: حفارة، شفل، كريدر، رافعة شوكية' : 'صنف جديد، مثل: فلاتر، هيدروليك، كهربائيات'} />
@@ -158,7 +158,7 @@ function Customers() {
       {edit && (
         <Modal title={edit.id ? 'تعديل بيانات الزبون' : 'زبون جديد'} onClose={() => setEdit(null)}
           footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
-          <div className="grid grid-cols-2 gap-4 items-start">
+          <div className="grid grid-cols-2 gap-3 items-start">
             <Field label="الاسم *" className="col-span-2"><Input autoFocus value={edit.name} onChange={set('name')} /></Field>
             <Field label="أرقام الهاتف"><Phones value={edit.phone} onChange={(phone) => setEdit({ ...edit, phone })} /></Field>
             <Field label="العنوان"><Input value={edit.address} onChange={set('address')} /></Field>

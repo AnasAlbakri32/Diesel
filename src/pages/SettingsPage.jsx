@@ -4,13 +4,13 @@ import { Page, Field, Input, Area, Phones, useUI } from '../components/ui.jsx';
 import { call, pickSave, pickOpen } from '../lib/api.js';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme.js';
 import { today } from '../lib/fmt.js';
-import { useData } from '../App.jsx';
+import { useData, savedZoom, fitScreen } from '../App.jsx';
 
 export default function SettingsPage() {
   const { ws, refresh } = useData();
   const { say, confirm } = useUI();
   const [s, setS] = useState(ws);
-  const [look, setLook] = useState({ theme: 'warm', accent: 'a', bg: 'charcoal', ...savedTheme() });
+  const [look, setLook] = useState(() => { try { return { theme: 'warm', accent: 'a', bg: 'charcoal', ...savedTheme(), ...JSON.parse(ws.theme || '{}') }; } catch { return { theme: 'warm', accent: 'a', ...savedTheme() }; } });
   const [path, setPath] = useState('');
   useEffect(() => { call('db_path').then(setPath).catch(() => {}); }, []);
   const set = (k) => (e) => setS({ ...s, [k]: e.target.value });
@@ -20,7 +20,13 @@ export default function SettingsPage() {
     const { jobs, invoices, workers, ...item } = s;
     call('workshop_save', { item }).then(() => { refresh(); say('حُفظت بيانات الورشة'); }).catch((e) => say(e, true));
   };
-  const choose = (patch) => { const n = { ...look, ...patch }; setLook(n); applyTheme(n); };
+  // المظهر يُحفظ للورشة الحالية فقط
+  const choose = (patch) => {
+    const n = { ...look, ...patch }; setLook(n); applyTheme(n);
+    call('workshop_save', { item: { id: ws.id, name: ws.name, theme: JSON.stringify(n) } }).catch(() => {});
+  };
+  const [zoom, setZoom] = useState(savedZoom());
+  const pickZoom = (z) => { setZoom(z); try { localStorage.setItem('zoom', z); } catch {} fitScreen(z); };
 
   // تصغير الصورة قبل حفظها حتى لا تثقل قاعدة البيانات
   const image = (key, max, type = 'image/png') => (e) => {
@@ -48,10 +54,10 @@ export default function SettingsPage() {
 
   return (
     <Page title="الإعدادات" sub="بيانات الورشة الحالية التي تظهر في المطبوعات، والمظهر، والنسخ الاحتياطي">
-      <div className="overflow-auto -mx-2 px-2 grid grid-cols-2 gap-4 items-start">
-        <section className="box p-6 flex flex-col gap-4">
+      <div className="overflow-auto -mx-2 px-2 grid grid-cols-2 gap-3 items-start">
+        <section className="box p-4 flex flex-col gap-3">
           <h3 className="font-bold">بيانات الورشة الحالية</h3>
-          <div className="flex gap-4 items-center">
+          <div className="flex gap-3 items-center">
             <label className="w-20 h-20 shrink-0 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent">
               {s.logo ? <img src={s.logo} alt="" className="w-full h-full object-contain" /> : <ImagePlus className="text-muted" />}
               <input type="file" accept="image/*" hidden onChange={image('logo', 320)} />
@@ -60,7 +66,7 @@ export default function SettingsPage() {
               {s.logo && <button className="block text-bad mt-1" onClick={() => setS({ ...s, logo: '' })}>إزالة الشعار</button>}</div>
           </div>
           <Field label="اسم الورشة أو الشركة"><Input value={s.name} onChange={set('name')} placeholder="ورشة الديزل" /></Field>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <Field label="أرقام الهاتف"><Phones value={s.phone} onChange={(phone) => setS({ ...s, phone })} /></Field>
             <Field label="العنوان"><Input value={s.address} onChange={set('address')} /></Field>
             <Field label="اسم المدير المفوض"><Input value={s.manager} onChange={set('manager')} /></Field>
@@ -68,7 +74,7 @@ export default function SettingsPage() {
           </div>
           <div>
             <span className="lbl">صورة الهوية الضريبية (تظهر مصغّرة أسفل فواتير البيع)</span>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3">
               {[['tax_id_front', 'الوجه'], ['tax_id_back', 'الظهر']].map(([k, l]) => (
                 <label key={k} className="h-28 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent relative">
                   {s[k] ? <img src={s[k]} alt="" className="w-full h-full object-contain" /> : <span className="flex flex-col items-center gap-1 text-muted text-[13px]"><ImagePlus size={20} />{l}</span>}
@@ -82,9 +88,10 @@ export default function SettingsPage() {
           <button className="can-edit btn btn-main self-start" onClick={saveInfo}>حفظ البيانات</button>
         </section>
 
-        <div className="flex flex-col gap-4">
-          <section className="box p-6">
-            <h3 className="font-bold mb-4">مظهر البرنامج</h3>
+        <div className="flex flex-col gap-3">
+          <section className="box p-4">
+            <h3 className="font-bold mb-1">مظهر الورشة</h3>
+            <p className="text-[12.5px] text-muted mb-4">لكل ورشة مظهرها الخاص، ويُطبّق عند فتحها.</p>
             <div className="grid grid-cols-3 gap-3">
               {THEMES.map((t) => (
                 <button key={t.id} onClick={() => choose({ theme: t.id, accent: 'a' })}
@@ -119,7 +126,16 @@ export default function SettingsPage() {
             </div>
           </section>
 
-          <section className="box p-6">
+          <section className="box p-4">
+            <h3 className="font-bold mb-1">حجم العرض</h3>
+            <p className="text-[12.5px] text-muted mb-3">«تلقائي» يضبط أحجام الشاشات والكائنات حسب شاشة الجهاز. يمكنك أيضاً استخدام Ctrl مع + أو −.</p>
+            <div className="flex flex-wrap gap-1.5">
+              {[['auto', 'تلقائي'], ['0.8', '80%'], ['0.9', '90%'], ['1', '100%'], ['1.1', '110%'], ['1.25', '125%'], ['1.4', '140%']].map(([k, l]) => (
+                <button key={k} onClick={() => pickZoom(k)} className={`tag h-8 !px-3.5 border ${zoom === k ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>{l}</button>
+              ))}
+            </div>
+          </section>
+          <section className="box p-4">
             <h3 className="font-bold mb-1">النسخ الاحتياطي</h3>
             <p className="text-[13px] text-muted mb-4">احفظ نسخة من قاعدة البيانات على قرص خارجي بشكل دوري.</p>
             <div className="flex gap-2">

@@ -51,9 +51,9 @@ export default function Machines({ arg }) {
       <div className={`flex-1 min-h-0 overflow-auto ${mode === 'table' ? 'box' : '-mx-2 px-2'}`}>
         {list?.length === 0 && <div className="box"><Empty icon={Truck} text="لا توجد آليات مطابقة" action={<button className="btn" onClick={() => setEdit({})}>تسجيل آلية</button>} /></div>}
         {mode === 'cards' && groups.map(([owner, ms]) => (
-          <section key={owner} className="mb-6">
+          <section key={owner} className="mb-4">
             <h3 className="font-bold mb-3 flex items-center gap-2">{owner}<span className="tag bg-soft text-accent">{ms.length} آلية</span></h3>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-4">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-3">
               {ms.map((m) => {
                 const n = daysTo(m.next_service);
                 return (
@@ -125,13 +125,13 @@ export function MachineForm({ item, onClose, onSaved }) {
   return (
     <Modal title={item.id ? 'تعديل بيانات الآلية' : 'إضافة آلية'} onClose={onClose} wide
       footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
-      <div className="flex gap-5">
+      <div className="flex gap-3">
         <label className="w-56 shrink-0 h-44 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent relative">
           {m.image ? <img src={m.image} alt="" className="w-full h-full object-cover" /> : <span className="flex flex-col items-center gap-1.5 text-muted text-[13px]"><ImagePlus size={24} />صورة الآلية</span>}
           {m.image && <button type="button" className="absolute top-2 left-2 tag bg-raise border border-line text-bad" onClick={(e) => { e.preventDefault(); setM({ ...m, image: '' }); }}>إزالة</button>}
           <input type="file" accept="image/*" hidden onChange={(e) => readImage(e.target.files[0], 900).then((image) => setM((o) => ({ ...o, image }))).catch(() => {})} />
         </label>
-        <div className="flex-1 grid grid-cols-2 gap-4 content-start">
+        <div className="flex-1 grid grid-cols-2 gap-3 content-start">
           <Field label="اسم الآلية *"><Input autoFocus value={m.name} onChange={set('name')} placeholder="مثال: شفل كوماتسو WA470" /></Field>
           <Field label="نوع الآلية *"><Select items={types} empty="— اختر —" value={m.type_id} onChange={set('type_id')} /></Field>
           <Field label="رقم الآلية"><Input value={m.code} onChange={set('code')} /></Field>
@@ -140,7 +140,7 @@ export function MachineForm({ item, onClose, onSaved }) {
       </div>
       <button className="text-accent text-[13.5px] mt-4" onClick={() => setMore(!more)}>{more ? 'إخفاء البيانات الإضافية' : 'بيانات إضافية (اختيارية)'}</button>
       {more && (
-        <div className="grid grid-cols-3 gap-4 mt-3">
+        <div className="grid grid-cols-3 gap-3 mt-3">
           <Field label="الشركة المصنعة"><Input value={m.brand} onChange={set('brand')} /></Field>
           <Field label="الموديل"><Input value={m.model} onChange={set('model')} /></Field>
           <Field label="سنة الصنع"><Input type="number" value={m.year} onChange={set('year')} /></Field>
@@ -198,7 +198,7 @@ function MachineHistory({ id, onClose }) {
         <button className="btn btn-main" onClick={() => go('jobs', { k: Date.now(), new: true, machine_id: m.id, customer_id: m.customer_id })}><Wrench size={16} />أمر صيانة لهذه الآلية</button>
         <button className="btn mr-auto" onClick={print}><Printer size={16} />طباعة السجل</button>
       </>}>
-      <div className="flex gap-5 mb-5">
+      <div className="flex gap-3 mb-5">
         <div className="w-60 shrink-0"><MachineThumb m={m} h="h-40" /></div>
         <div className="flex-1 grid grid-cols-3 gap-x-6 gap-y-2.5 content-start">
           {info.map(([k, v]) => <div key={k}><div className="lbl !mb-0">{k}</div><div className="font-medium">{v || '—'}</div></div>)}

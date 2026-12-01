@@ -147,24 +147,38 @@ export function newDesign(tpl = 'band') {
 }
 
 /* ---------- التحديد في وضع التصميم ---------- */
+/** سحب بالمؤشر: رؤوس الأعمدة تتبادل أماكنها، وأجزاء الفاتورة تتبادل ترتيبها */
+function pointerDrag(e, from, group, onDrop) {
+  if (e.button !== 0) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  let target = null, active = false;
+  const mark = (el, on) => el && (el.style.boxShadow = on ? 'inset 0 0 0 3px #D97757, 0 0 0 3px #D9775766' : '');
+  const move = (ev) => {
+    if (!active && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+    active = true; document.body.style.cursor = 'grabbing';
+    const t = document.elementFromPoint(ev.clientX, ev.clientY)?.closest(`[data-drag="${group}"]`);
+    if (t !== target) { mark(target, false); target = t && t.dataset.sel !== from ? t : null; mark(target, true); }
+  };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up);
+    document.body.style.cursor = ''; mark(target, false);
+    if (active && target) onDrop(from, target.dataset.sel);
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+}
+
 const SelCtx = createContext(null);
-function Sel({ k, children, style, block = true }) {
+function Sel({ k, children, style, block = true, group }) {
   const ctx = useContext(SelCtx);
-  // في وضع التصميم يمكن سحب رأس العمود وإفلاته فوق عمود آخر لتغيير مكانه
-  const dnd = ctx?.move && k.startsWith('col:') ? {
-    draggable: true,
-    onDragStart: (e) => { e.dataTransfer.setData('text/col', k.slice(4)); e.dataTransfer.effectAllowed = 'move'; },
-    onDragOver: (e) => { if (e.dataTransfer.types.includes('text/col')) { e.preventDefault(); e.currentTarget.style.boxShadow = 'inset 0 0 0 3px #D97757'; } },
-    onDragLeave: (e) => { e.currentTarget.style.boxShadow = ''; },
-    onDrop: (e) => { e.preventDefault(); e.currentTarget.style.boxShadow = ''; ctx.move(e.dataTransfer.getData('text/col'), k.slice(4)); },
-  } : {};
   if (!ctx) return block ? <div style={style}>{children}</div> : <span style={style}>{children}</span>;
   const on = ctx.sel === k;
   const T = block ? 'div' : 'span';
+  const drop = group === 'col' ? (a, b) => ctx.move?.(a.slice(4), b.slice(4)) : group === 'sec' ? (a, b) => ctx.moveSec?.(a, b) : null;
   return (
-    <T data-sel={k} onClick={(e) => { e.stopPropagation(); ctx.onSel(k); }} {...dnd}
-      style={{ ...style, cursor: dnd.draggable ? 'grab' : 'pointer', outline: on ? '2px solid #D97757' : undefined, outlineOffset: 2, borderRadius: style?.borderRadius ?? 2 }}
-      className="inv-sel">{children}</T>
+    <T data-sel={k} data-drag={group} onClick={(e) => { e.stopPropagation(); ctx.onSel(k); }}
+      onPointerDown={drop ? (e) => pointerDrag(e, k, group, drop) : undefined}
+      style={{ ...style, cursor: drop ? 'grab' : 'pointer', outline: on ? '2px solid #D97757' : undefined, outlineOffset: 2, borderRadius: style?.borderRadius ?? 2, position: style?.position ?? 'relative' }}
+      className="inv-sel" title={drop ? 'اسحب لتغيير المكان' : undefined}>{children}</T>
   );
 }
 
@@ -173,15 +187,32 @@ function useH(d, s) {
   const h = d.header;
   return {
     name: h.name || s.company || 'اسم الشركة', line1: h.line1, line2: h.line2, services: h.services,
-    address: h.address || s.address, phones: h.phones || s.phone, manager: h.manager || (s.manager && `بإدارة: ${s.manager}`),
+    address: h.address || s.address, phones: h.phones || s.phone, manager: h.manager || (s.manager && `المدير المفوض: ${s.manager}`),
+    tax: s.tax_no && `الرقم الضريبي: ${s.tax_no}`,
     logo: h.logo && s.logo, left: h.imgLeft, right: h.imgRight, artL: h.artLeft, artR: h.artRight,
   };
 }
 const Img = ({ src, art, c, w = 150 }) => (src ? <img src={src} alt="" style={{ width: w, maxHeight: w * 0.65, objectFit: 'contain' }} /> : <Art kind={art} c={c} w={w} />);
 
+// المدير المفوض والرقم الضريبي ضمن بيانات الورشة في الترويسة
 function Header({ d, s }) {
+  const h = useH(d, s), t = layoutOf(d);
+  const extra = ['band', 'geo', 'frame', 'pills', 'simple', 'services'].includes(t) && [t === 'services' ? null : h.manager, h.tax].filter(Boolean);
+  return (
+    <>
+      <HeaderBody d={d} s={s} />
+      {extra?.length > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 24, marginTop: 5, fontSize: 12.5, fontWeight: 700, color: d.colors.primary }}>
+          {extra.map((x) => <span key={x}>{x}</span>)}
+        </div>
+      )}
+    </>
+  );
+}
+
+function HeaderBody({ d, s }) {
   const h = useH(d, s), { primary: P, secondary: S, accent: A } = d.colors, t = layoutOf(d);
-  const info = [h.address, h.phones && `هاتف: ${h.phones}`, h.manager].filter(Boolean);
+  const info = [h.address, h.phones && `هاتف: ${h.phones}`, h.manager, h.tax].filter(Boolean);
   const lines = [h.line1, h.line2].filter(Boolean);
   const logo = h.logo && <img src={h.logo} alt="" style={{ width: 70, height: 70, objectFit: 'contain' }} />;
 
@@ -213,6 +244,7 @@ function Header({ d, s }) {
           {h.phones && <div><span style={{ color: S }}>هاتف: </span><span style={{ direction: 'ltr', display: 'inline-block' }}>{h.phones}</span></div>}
           {h.address && <div><span style={{ color: S }}>العنوان: </span>{h.address}</div>}
           {h.manager && <div>{h.manager}</div>}
+          {h.tax && <div>{h.tax}</div>}
         </div>
         <Img src={h.left} art={h.artL} c={P} w={100} />
       </div>
@@ -271,7 +303,7 @@ function Header({ d, s }) {
         <div style={{ ...cell, borderBottom: 0 }}><span style={{ color: S }}>هاتف: </span><span style={{ direction: 'ltr', display: 'inline-block' }}>{h.phones}</span></div>
         <div style={{ ...cell, gridRow: 'span 3', borderRight: 0, display: 'grid', placeItems: 'center', background: `${A}33` }}>{h.logo ? logo : <Img src={h.left} art={h.artL} c={P} w={110} />}</div>
         <div style={{ ...cell, borderBottom: 0 }}><span style={{ color: S }}>العنوان: </span>{h.address}</div>
-        <div style={cell}>{h.manager || ' '}</div>
+        <div style={cell}>{[h.manager, h.tax].filter(Boolean).join(' — ') || ' '}</div>
       </div>);
   }
 
@@ -421,8 +453,8 @@ export function TotalBox({ d, doc, amountW = 18, style }) {
   const last = doc.last !== false;
   const amount = last ? doc.total : doc.pageTotal;
   return (
-    <div style={{ display: 'flex', border: '1.5px solid #333', borderRadius: 8, overflow: 'hidden', alignItems: 'stretch', ...style }}>
-      <div style={{ width: `${amountW}%`, borderLeft: '1.5px solid #333', padding: '6px 8px', fontWeight: 800, fontSize: 16, textAlign: 'center' }}>{money(amount)}</div>
+    <div style={{ display: 'flex', border: d.total.border === false ? 'none' : '1.5px solid #333', borderRadius: 8, overflow: 'hidden', alignItems: 'stretch', ...style }}>
+      <div style={{ width: `${amountW}%`, borderLeft: d.total.border === false ? 'none' : '1.5px solid #333', padding: '6px 8px', fontWeight: 800, fontSize: 16, textAlign: 'center' }}>{money(amount)}</div>
       <div style={{ flex: 1, padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 10, background: layoutOf(d) === 'pills' ? '#f6f4c8' : undefined }}>
         <b style={{ color: d.colors.secondary }}>{last ? d.total.label : `مجموع الصفحة ${doc.page}`}</b>
         {last ? d.total.words && <span style={{ fontWeight: 600 }}>{[d.total.wordsPrefix, toWords(doc.total), d.total.wordsSuffix].filter(Boolean).join(' ')}</span>
@@ -432,77 +464,116 @@ export function TotalBox({ d, doc, amountW = 18, style }) {
   );
 }
 
-export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, print }) {
+export const SECTIONS = { meta: 'بيانات الفاتورة', table: 'الجدول', total: 'المجموع', footer: 'أسفل الفاتورة' };
+const ORDER = ['meta', 'table', 'total', 'footer'];
+
+/** الختم الإلكتروني: يُسحب ويُحرّك إلى أي مكان في الفاتورة، ويُغيّر حجمه من الزاوية */
+function Stamp({ d, onStamp, scale = 1 }) {
+  if (!d.footer?.stamp || d.stampPos?.on === false) return null;
+  const p = { x: 70, y: 930, w: 130, r: -8, ...d.stampPos };
+  const drag = (e, mode) => {
+    if (!onStamp) return;
+    e.stopPropagation(); e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY, o = { ...p };
+    const mv = (ev) => {
+      const dx = (ev.clientX - x0) / scale, dy = (ev.clientY - y0) / scale;
+      onStamp(mode === 'move' ? { ...o, x: Math.round(o.x + dx), y: Math.round(o.y + dy) } : { ...o, w: Math.max(50, Math.round(o.w + dx)) }, true);
+    };
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); onStamp(null, false); };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up);
+  };
+  return (
+    <div onPointerDown={(e) => drag(e, 'move')} title={onStamp ? 'اسحب الختم إلى أي مكان' : undefined}
+      style={{ position: 'absolute', left: p.x, top: p.y, width: p.w, zIndex: 20, cursor: onStamp ? 'move' : undefined, transform: `rotate(${p.r}deg)`,
+        outline: onStamp ? '1.5px dashed #D97757' : undefined, outlineOffset: 3 }}>
+      <img src={d.footer.stamp} alt="" draggable={false} style={{ width: '100%', display: 'block', opacity: 0.9 }} />
+      {onStamp && <span onPointerDown={(e) => drag(e, 'size')} style={{ position: 'absolute', right: -7, bottom: -7, width: 14, height: 14, background: '#fff', border: '2px solid #D97757', borderRadius: 3, cursor: 'nwse-resize' }} />}
+    </div>
+  );
+}
+
+export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, onMoveSec, onStamp, scale, print }) {
   const cols = d.columns.filter((c) => c.on);
   const mark = d.mark.kind === 'logo' ? s.logo : null;
   // نصمم دائماً بمقاس A4 ونصغّر للـ A5 حتى تبقى النسب كما هي
   const zoom = d.paper === 'A5' ? 148 / 210 : 1;
   const pg = doc.pages > 1;
+  const base = d.order || ORDER;
+  const order = [...base.filter((k) => ORDER.includes(k)), ...ORDER.filter((k) => !base.includes(k))];
+  const gapOf = (k) => d.gaps?.[k] ?? (k === 'total' ? 6 : 10);
+  const frame = d.page?.border;
+
+  const sections = {
+    meta: (
+      <>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}>
+          <span>التاريخ: <span style={{ fontWeight: 600 }}>{doc.date}</span></span>
+          {d.meta.title && doc.title && <span style={{ border: `1.5px solid ${d.colors.primary}`, color: d.colors.primary, borderRadius: 20, padding: '0 16px', fontSize: 14 }}>{doc.title}</span>}
+          <span style={{ color: d.colors.number, fontSize: 18, direction: 'ltr' }}>{d.meta.prefix} {doc.no}</span>
+        </div>
+        <div style={{ display: 'flex', gap: 18, marginTop: 6, fontWeight: 700 }}>
+          <span style={{ flex: 1, borderBottom: '1px dotted #999' }}>{d.meta.customer}: <span style={{ fontWeight: 600 }}>{doc.customer}</span> <span style={{ fontWeight: 600, color: '#555' }}>{d.meta.respected}</span></span>
+          {d.meta.address && <span style={{ width: '34%', borderBottom: '1px dotted #999' }}>العنوان: <span style={{ fontWeight: 600 }}>{doc.address}</span></span>}
+        </div>
+        {(d.meta.machine && doc.machine || pg || doc.valid) && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 5, fontWeight: 700 }}>
+            <span>{d.meta.machine && doc.machine && <>الآلية: <span style={{ fontWeight: 600 }}>{doc.machine}</span></>}</span>
+            <span style={{ display: 'flex', gap: 16 }}>
+              {doc.valid && <span style={{ color: '#C62828' }}>ينتهي العرض بتاريخ {doc.valid}</span>}
+              {pg && <span>الصفحة {doc.page} من {doc.pages} — الفاتورة {doc.baseNo}</span>}
+            </span>
+          </div>
+        )}
+      </>
+    ),
+    table: (
+      <InvTable d={d} rows={doc.rows} from={doc.from || 0} cap={d.table.rows || 0}
+        head={{ style: headsOf(d), render: (c, i) => <Sel k={`col:${c.key}`} group="col" style={headStyle(d, c, i)}>{c.label}</Sel> }} />
+    ),
+    total: (
+      <>
+        <TotalBox d={d} doc={doc} amountW={cols.find((c) => c.key === 'amount')?.w || 18} />
+        {doc.last !== false && (doc.discount > 0 || doc.paid > 0) && (
+          <div style={{ display: 'flex', gap: 22, marginTop: 6, fontWeight: 700, fontSize: 13.5 }}>
+            {doc.discount > 0 && <span>الخصم: {money(doc.discount)}</span>}
+            {doc.paid > 0 && <span>المدفوع: {money(doc.paid)}</span>}
+            {doc.paid > 0 && <span>المتبقي: {money(doc.total - doc.paid)}</span>}
+          </div>
+        )}
+      </>
+    ),
+    footer: (
+      <div style={{ borderTop: d.footer.line ? `1.5px solid ${d.colors.primary}` : undefined, border: d.footer.frame ? '1.5px solid #333' : undefined,
+        borderRadius: d.footer.frame ? 8 : undefined, padding: d.footer.frame ? '8px 12px' : d.footer.line ? '8px 0 0' : 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', fontWeight: 700 }}>
+          <span>{d.footer.note}</span>
+          <div style={{ textAlign: 'center', minWidth: 160, color: d.colors.secondary }}>{d.footer.sign}</div>
+        </div>
+        {d.footer.taxIds && (s.tax_id_front || s.tax_id_back) && (
+          <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
+            {[s.tax_id_front, s.tax_id_back].filter(Boolean).map((x, i) => <img key={i} src={x} alt="" style={{ width: 150, border: '1px solid #ccc', borderRadius: 4 }} />)}
+          </div>
+        )}
+      </div>
+    ),
+  };
 
   return (
-    <SelCtx.Provider value={onSel ? { sel, onSel, move: onMove } : null}>
+    <SelCtx.Provider value={onSel ? { sel, onSel, move: onMove, moveSec: onMoveSec } : null}>
       <div dir="rtl" onClick={() => onSel?.('page')} className="inv-page"
         style={{ width: print ? '210mm' : 794, height: print ? '296mm' : undefined, minHeight: print ? undefined : 1123, background: '#fff', color: d.colors.ink, fontFamily: `"${d.font}", sans-serif`,
           padding: 34, boxSizing: 'border-box', position: 'relative', fontSize: 14, zoom, overflow: 'hidden' }}>
+        {frame && <div style={{ position: 'absolute', inset: 16, border: `2px solid ${d.colors.primary}`, borderRadius: 10, pointerEvents: 'none' }} />}
         {(mark || (d.mark.kind === 'text' && d.mark.text)) && (
           <Sel k="mark" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: onSel ? 'auto' : 'none', opacity: d.mark.opacity, zIndex: 0 }}>
             {mark ? <img src={mark} alt="" style={{ width: '62%' }} /> : <span style={{ fontSize: 110, fontWeight: 800, transform: 'rotate(-30deg)', color: d.colors.primary }}>{d.mark.text}</span>}
           </Sel>
         )}
         <QuoteStamp doc={doc} style={{ bottom: 70, left: 60 }} />
+        <Stamp d={d} onStamp={onStamp} scale={scale} />
         <div style={{ position: 'relative', zIndex: 1 }}>
           <Sel k="header"><Header d={d} s={s} /></Sel>
-
-          <Sel k="meta" style={{ marginTop: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: 700 }}>
-              <span>التاريخ: <span style={{ fontWeight: 600 }}>{doc.date}</span></span>
-              {d.meta.title && doc.title && <span style={{ border: `1.5px solid ${d.colors.primary}`, color: d.colors.primary, borderRadius: 20, padding: '0 16px', fontSize: 14 }}>{doc.title}</span>}
-              <span style={{ color: d.colors.number, fontSize: 18, direction: 'ltr' }}>{d.meta.prefix} {doc.no}</span>
-            </div>
-            <div style={{ display: 'flex', gap: 18, marginTop: 6, fontWeight: 700 }}>
-              <span style={{ flex: 1, borderBottom: '1px dotted #999' }}>{d.meta.customer}: <span style={{ fontWeight: 600 }}>{doc.customer}</span> <span style={{ fontWeight: 600, color: '#555' }}>{d.meta.respected}</span></span>
-              {d.meta.address && <span style={{ width: '34%', borderBottom: '1px dotted #999' }}>العنوان: <span style={{ fontWeight: 600 }}>{doc.address}</span></span>}
-            </div>
-            {(d.meta.machine && doc.machine || pg || doc.valid) && (
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 5, fontWeight: 700 }}>
-                <span>{d.meta.machine && doc.machine && <>الآلية: <span style={{ fontWeight: 600 }}>{doc.machine}</span></>}</span>
-                <span style={{ display: 'flex', gap: 16 }}>
-                  {doc.valid && <span style={{ color: '#C62828' }}>ينتهي العرض بتاريخ {doc.valid}</span>}
-                  {pg && <span>الصفحة {doc.page} من {doc.pages} — الفاتورة {doc.baseNo}</span>}
-                </span>
-              </div>
-            )}
-          </Sel>
-
-          <Sel k="table" style={{ marginTop: 10 }}>
-            <InvTable d={d} rows={doc.rows} from={doc.from || 0} cap={d.table.rows || 0}
-              head={{ style: headsOf(d), render: (c, i) => <Sel k={`col:${c.key}`} style={headStyle(d, c, i)}>{c.label}</Sel> }} />
-          </Sel>
-
-          <Sel k="total" style={{ marginTop: 6 }}><TotalBox d={d} doc={doc} amountW={cols.find((c) => c.key === 'amount')?.w || 18} /></Sel>
-          {doc.last !== false && (doc.discount > 0 || doc.paid > 0) && (
-            <div style={{ display: 'flex', gap: 22, marginTop: 6, fontWeight: 700, fontSize: 13.5 }}>
-              {doc.discount > 0 && <span>الخصم: {money(doc.discount)}</span>}
-              {doc.paid > 0 && <span>المدفوع: {money(doc.paid)}</span>}
-              {doc.paid > 0 && <span>المتبقي: {money(doc.total - doc.paid)}</span>}
-            </div>
-          )}
-
-          <Sel k="footer" style={{ marginTop: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', fontWeight: 700 }}>
-              <span>{d.footer.note}</span>
-              <div style={{ textAlign: 'center', minWidth: 160 }}>
-                <div style={{ color: d.colors.secondary }}>{d.footer.sign}</div>
-                {d.footer.stamp && <img src={d.footer.stamp} alt="" style={{ width: 120, opacity: 0.85, marginTop: 4 }} />}
-              </div>
-            </div>
-            {(s.tax_no || s.manager) && <div style={{ fontSize: 12.5, color: '#555', marginTop: 6 }}>{[s.manager && `المدير المفوض: ${s.manager}`, s.tax_no && `الرقم الضريبي: ${s.tax_no}`].filter(Boolean).join(' — ')}</div>}
-            {d.footer.taxIds && (s.tax_id_front || s.tax_id_back) && (
-              <div style={{ display: 'flex', gap: 10, marginTop: 6 }}>
-                {[s.tax_id_front, s.tax_id_back].filter(Boolean).map((x, i) => <img key={i} src={x} alt="" style={{ width: 150, border: '1px solid #ccc', borderRadius: 4 }} />)}
-              </div>
-            )}
-          </Sel>
+          {order.map((k) => <Sel key={k} k={k} group="sec" style={{ marginTop: gapOf(k) }}>{sections[k]}</Sel>)}
         </div>
       </div>
     </SelCtx.Provider>

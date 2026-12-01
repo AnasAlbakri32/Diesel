@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import ExecView, { PRINT_VARS } from './ExecReport.jsx';
 import { FileSpreadsheet, Printer, ReceiptText, Wrench, Cog, HardHat, Tags, TrendingUp, Users, ShoppingCart, ListTree, Rows3, Wallet, Scale } from 'lucide-react';
 import { Page, Field, Input, Empty, Tabs, useUI } from '../components/ui.jsx';
 import { printDoc, Doc } from '../components/Print.jsx';
@@ -47,6 +48,14 @@ export default function Reports() {
   const [f, setF] = useState({ kind: 'sales', group: 'month', from: PERIODS[0][1], to: PERIODS[0][2], all: false });
   const [view, setView] = useState('detail');
   const [raw, setR] = useState(null);
+  const { user } = useData();
+  const [mode, setMode] = useState(can('profit') ? 'exec' : 'detail');
+  const [ex, setEx] = useState(null);
+  useEffect(() => {
+    if (mode !== 'exec') return;
+    setEx(null);
+    call('exec_report', { f: { from: f.from, to: f.to, all: f.all } }).then(setEx).catch((e) => say(e, true));
+  }, [mode, f.from, f.to, f.all]); // eslint-disable-line
   const k = KINDS.find((x) => x.id === f.kind);
   const grouped = f.group !== 'none';
   // من لا يملك صلاحية الأرباح لا يرى أعمدة الشراء والربح
@@ -83,6 +92,41 @@ export default function Reports() {
   );
   const count = raw?.groups.reduce((s, g) => s + g.rows.length, 0) ?? 0;
   const tot = raw?.totals ?? {};
+  const execPeriod = `من ${dmy(f.from)} إلى ${dmy(f.to)}`;
+  const execPrint = () => printDoc(
+    <div style={{ ...PRINT_VARS, fontFamily: 'var(--f-body)', color: '#1C1917' }}>
+      <style>{'@page { size: A4 landscape; margin: 10mm; } .grid-t td, .grid-t th { padding: 4px 8px !important; }'}</style>
+      <ExecView r={ex} scope={scope} period={execPeriod} user={user.name} logo={f.all ? null : settings.logo} print />
+    </div>,
+  );
+
+  const top = (
+    <div className="flex items-center gap-2 flex-wrap">
+      <Tabs value={mode} onChange={setMode} items={[...(can('profit') ? [['exec', 'تقرير الإدارة']] : []), ['detail', 'التقارير التفصيلية']]} />
+      <span className="w-px h-6 bg-line mx-1" />
+      <Tabs value={f.all ? 'all' : 'one'} onChange={(v) => pick({ all: v === 'all', group: v === 'one' && f.group === 'workshop' ? k.groups[0] : f.group })}
+        items={[['one', ws.name], ...(workshops.length > 1 ? [['all', `جميع الورش (${workshops.length})`]] : [])]} />
+      {mode === 'exec' && <>
+        <span className="w-px h-6 bg-line mx-1" />
+        {PERIODS.map(([l, a, b]) => (
+          <button key={l} onClick={() => pick({ from: a, to: b })} className={`tag h-7 !px-2.5 border ${f.from === a && f.to === b ? 'border-accent text-accent bg-soft' : 'border-line text-muted hover:text-ink'}`}>{l}</button>
+        ))}
+        <div className="w-36"><Input type="date" value={f.from} onChange={(e) => pick({ from: e.target.value })} /></div>
+        <span className="text-muted">—</span>
+        <div className="w-36"><Input type="date" value={f.to} onChange={(e) => pick({ to: e.target.value })} /></div>
+      </>}
+    </div>
+  );
+
+  if (mode === 'exec') return (
+    <Page title="التقارير" sub="تقرير إداري شامل يُقدَّم إلى الإدارة العليا مباشرة: المؤشرات والمقارنة والاتجاه وأعلى البنود"
+      actions={ex && <button className="btn btn-main" onClick={execPrint}><Printer size={16} />طباعة التقرير</button>}>
+      {top}
+      <div className="flex-1 min-h-0 overflow-auto -mx-1 px-1">
+        {ex ? <ExecView r={ex} scope={scope} period={execPeriod} user={user.name} logo={f.all ? null : settings.logo} /> : <div className="box"><Empty icon={Rows3} text="جارٍ إعداد التقرير…" /></div>}
+      </div>
+    </Page>
+  );
 
   return (
     <Page title="التقارير" sub="تقارير البيع والشراء والأرباح بالتفصيل أو كملخص، مع الصيانة والأجور والأسعار"
@@ -90,10 +134,7 @@ export default function Reports() {
         <button className="btn" onClick={print}><Printer size={17} />طباعة</button>
         <button className="btn btn-main" onClick={xlsx}><FileSpreadsheet size={17} />تصدير Excel</button>
       </>}>
-      <div className="flex items-center gap-3">
-        <Tabs value={f.all ? 'all' : 'one'} onChange={(v) => pick({ all: v === 'all', group: v === 'one' && f.group === 'workshop' ? k.groups[0] : f.group })}
-          items={[['one', `الورشة الحالية: ${ws.name}`], ...(workshops.length > 1 ? [['all', `جميع الورش (${workshops.length})`]] : [])]} />
-      </div>
+      {top}
       <div className="grid grid-cols-10 gap-2">
         {kinds.map((x) => (
           <button key={x.id} onClick={() => pick({ kind: x.id, group: x.groups[0] })} title={x.note}

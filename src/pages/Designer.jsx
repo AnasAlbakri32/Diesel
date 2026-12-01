@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Copy, Trash2, CheckCircle2, ChevronRight, ChevronLeft, Eye, EyeOff, MousePointerClick, ImagePlus, X, GripVertical,
-  Type, Braces, Image as ImageIcon, Square, Circle, Minus, Table2, Sigma, Truck, Undo2, Redo2, ArrowUpToLine, ArrowDownToLine, AlignCenterHorizontal, Lock, Unlock, Grid3x3, RectangleHorizontal } from 'lucide-react';
+  Type, Braces, Image as ImageIcon, Square, Circle, Minus, Table2, Sigma, Truck, Undo2, Redo2, ArrowUpToLine, ArrowDownToLine, AlignCenterHorizontal, Lock, Unlock, Grid3x3, RectangleHorizontal, Stamp, GripHorizontal } from 'lucide-react';
 import { Page, Modal, Field, Input, useUI } from '../components/ui.jsx';
-import { InvoiceSheet, PRESETS, ART, COLS, SAMPLE, newDesign, layoutOf } from '../components/Invoice.jsx';
+import { InvoiceSheet, PRESETS, ART, COLS, SAMPLE, SECTIONS, newDesign, layoutOf } from '../components/Invoice.jsx';
 import { FreeSheet, newEl, uid, TOKENS, PAGE } from '../components/FreeSheet.jsx';
 import { CLOSE } from '../components/InvTable.jsx';
 import { readDesigns } from '../lib/designs.js';
@@ -37,19 +37,20 @@ export default function Designer() {
   const persist = (next, snapshot = true) => {
     if (snapshot) setHist((h) => ({ undo: [...h.undo.slice(-40), st], redo: [] }));
     setSt(next);
-    // النموذج المعتمد يُحفظ لكل ورشة على حدة، وقائمة النماذج مشتركة
-    if (next.active !== st.active) {
-      const { jobs, invoices, workers, ...w } = ws;
-      call('workshop_save', { item: { ...w, design_id: next.active } }).catch((e) => say(e, true));
-    }
+    // نماذج الفواتير والنموذج المعتمد خاصة بكل ورشة
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => call('settings_set', { data: { designs: JSON.stringify(next.list) } }).then(refresh).catch((e) => say(e, true)), 600);
+    timer.current = setTimeout(() => call('designs_set', { designs: JSON.stringify(next.list), active: next.active }).then(refresh).catch((e) => say(e, true)), 600);
   };
   const undo = () => { if (!hist.undo.length) return; const prev = hist.undo.at(-1); setHist({ undo: hist.undo.slice(0, -1), redo: [...hist.redo, st] }); persist(prev, false); };
   const redo = () => { if (!hist.redo.length) return; const nx = hist.redo.at(-1); setHist({ undo: [...hist.undo, st], redo: hist.redo.slice(0, -1) }); persist(nx, false); };
 
   const update = (fn, snapshot = true) => persist({ ...st, list: st.list.map((x) => (x.id === d.id ? fn(structuredClone(x)) : x)) }, snapshot);
   const set = (path, v) => update((x) => { const k = path.split('.'); let o = x; k.slice(0, -1).forEach((p) => (o = o[p] ??= {})); o[k.at(-1)] = v; return x; });
+  const moveSec = (from, to) => update((x) => {
+    const o = [...(x.order || Object.keys(SECTIONS))]; const a = o.indexOf(from), b = o.indexOf(to);
+    if (a < 0 || b < 0) return x; o.splice(a, 1); o.splice(b, 0, from); x.order = o; return x;
+  });
+  const stampAt = (p, transient) => (p ? update((x) => { x.stampPos = p; return x; }, false) : update((x) => x, true));
   const moveCol = (from, to) => update((x) => {
     const a = x.columns.findIndex((c) => c.key === from), b = x.columns.findIndex((c) => c.key === to);
     if (a < 0 || b < 0 || a === b) return x;
@@ -104,7 +105,7 @@ export default function Designer() {
     [Square, 'مستطيل', () => elAdd('rect', { st: { fill: d.colors.accent + '33', stroke: d.colors.primary, sw: 1.5, radius: 0 } })],
     [RectangleHorizontal, 'إطار مستدير', () => elAdd('round', { st: { fill: '', stroke: d.colors.primary, sw: 2, radius: 18 } })],
     [Circle, 'دائرة', () => elAdd('ellipse', { st: { fill: d.colors.primary } })], [Minus, 'خط', () => elAdd('line', { st: { fill: d.colors.primary } })],
-    [Truck, 'رسم آلية', () => elAdd('art', { st: { color: d.colors.primary } })], [Table2, 'جدول المواد', () => elAdd('table')], [Sigma, 'المجموع', () => elAdd('total')],
+    [Truck, 'رسم آلية', () => elAdd('art', { st: { color: d.colors.primary } })], [Stamp, 'الختم', () => d.footer?.stamp ? elAdd('image', { src: 'stamp', w: 140, h: 140 }) : say('ارفع صورة الختم أولاً من «الورقة والألوان»', true)], [Table2, 'جدول المواد', () => elAdd('table')], [Sigma, 'المجموع', () => elAdd('total')],
   ];
 
   return (
@@ -122,8 +123,8 @@ export default function Designer() {
           <CheckCircle2 size={16} />{st.active === d.id ? 'النموذج المعتمد' : 'اعتماد للطباعة'}
         </button>
       </>}>
-      <div className="flex-1 min-h-0 flex gap-4">
-        <aside className="w-80 shrink-0 box p-4 overflow-auto flex flex-col gap-4">
+      <div className="flex-1 min-h-0 flex gap-3">
+        <aside className="w-80 shrink-0 box p-4 overflow-auto flex flex-col gap-3">
           {el ? <ElementInspector el={el} d={d} up={(p) => elUpdate(el.id, p)} onDel={elDel} onDup={elDup} onLayer={elLayer} onBack={() => setElSel(null)}
             onTable={() => { setElSel(null); setSel('table'); }} onTotal={() => { setElSel(null); setSel('total'); }} /> : <>
             <div className="flex flex-wrap gap-1.5">
@@ -145,15 +146,15 @@ export default function Designer() {
                 <input type="file" accept="image/*" hidden onChange={(e) => readImage(e.target.files[0], 900, 'image/png').then((src) => elAdd('image', { src, w: 200, h: 150 })).catch(() => {})} /></label>
               <button className={`btn btn-sm !px-2 mr-auto ${grid ? '!border-accent text-accent' : ''}`} title="الشبكة" onClick={() => setGrid(!grid)}><Grid3x3 size={15} /></button>
             </> : <>
-              <MousePointerClick size={15} className="text-accent" />انقر على أي جزء لتحديده، واسحب رؤوس الأعمدة لتبديل أماكنها · الجزء المحدد: <b className="text-ink">{sel.startsWith('col:') ? `عمود «${d.columns.find((c) => `col:${c.key}` === sel)?.label}»` : PARTS[sel]}</b>
+              <MousePointerClick size={15} className="text-accent" />انقر لتحديد أي جزء · اسحب الأجزاء ورؤوس الأعمدة والختم لتغيير أماكنها · المحدد: <b className="text-ink">{sel.startsWith('col:') ? `عمود «${d.columns.find((c) => `col:${c.key}` === sel)?.label}»` : PARTS[sel]}</b>
               <span className="mr-auto">يُحفظ تلقائياً</span>
             </>}
           </div>
-          <div className="p-6 flex justify-center">
+          <div className="p-4 flex justify-center">
             <div className="shadow-xl" style={{ zoom: ZOOM }}>
               {free
                 ? <FreeSheet d={d} s={settings} doc={SAMPLE} edit={{ sel: elSel, onSel: setElSel, update: elUpdate, commit: () => {}, scale: ZOOM, grid }} />
-                : <InvoiceSheet d={d} s={settings} doc={SAMPLE} sel={sel} onSel={setSel} onMove={moveCol} />}
+                : <InvoiceSheet d={d} s={settings} doc={SAMPLE} sel={sel} onSel={setSel} onMove={moveCol} onMoveSec={moveSec} onStamp={stampAt} scale={ZOOM} />}
             </div>
           </div>
         </div>
@@ -161,7 +162,7 @@ export default function Designer() {
 
       {gallery && (
         <Modal title={`اختر نقطة البداية (${Object.keys(PRESETS).length} نموذجاً جاهزاً أو تصميم حر)`} onClose={() => setGallery(false)} xl>
-          <div className="grid grid-cols-4 gap-4 overflow-auto pl-1">
+          <div className="grid grid-cols-4 gap-3 overflow-auto pl-1">
             {[['blank', 'نموذج فارغ', 'ابدأ من ورقة بيضاء فيها الجدول والمجموع فقط وصمّم كل شيء بنفسك'],
               ['free', 'تصميم حر جاهز', 'نقطة بداية متكاملة بعناصر حرة قابلة للسحب والتعديل'],
               ...Object.entries(PRESETS).map(([k, p]) => [k, p.name, p.note])].map(([k, name, note]) => {
@@ -246,6 +247,12 @@ function Pic({ label, value, onChange, art, onArt }) {
 }
 
 function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
+  const gapCtl = SECTIONS[sel] && !free && (
+    <div className="box !shadow-none !bg-soft/50 p-3 flex flex-col gap-2">
+      <span className="flex items-center gap-2 text-[13px]"><GripHorizontal size={16} className="text-accent" />اسحب «{SECTIONS[sel]}» في الفاتورة فوق جزء آخر لتبديل ترتيبهما</span>
+      <Range label="المسافة قبل هذا الجزء" value={d.gaps?.[sel] ?? (sel === 'total' ? 6 : 10)} min={0} max={80} unit=" نقطة" onChange={(v) => set(`gaps.${sel}`, v)} />
+    </div>
+  );
   if (sel === 'page') return (
     <div className="flex flex-col gap-3.5">
       {!free && <Field label="النموذج">
@@ -261,6 +268,8 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
       <Color label="اللون الثانوي" value={d.colors.secondary} onChange={(v) => set('colors.secondary', v)} />
       <Color label="لون مساعد" value={d.colors.accent} onChange={(v) => set('colors.accent', v)} />
       <Color label="لون النص" value={d.colors.ink} onChange={(v) => set('colors.ink', v)} />
+      {!free && <Tog label="إطار حول الورقة" value={!!d.page?.border} onChange={(v) => set('page.border', v)} />}
+      <StampCtl d={d} set={set} />
     </div>
   );
   if (sel === 'header') return (
@@ -280,6 +289,7 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
   );
   if (sel === 'meta') return (
     <div className="flex flex-col gap-3">
+      {gapCtl}
       <div className="grid grid-cols-2 gap-3">
         <Txt label="بادئة الرقم" value={d.meta.prefix} onChange={(v) => set('meta.prefix', v)} />
         <Txt label="عبارة الزبون" value={d.meta.customer} onChange={(v) => set('meta.customer', v)} />
@@ -293,6 +303,8 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
   );
   if (sel === 'total') return (
     <div className="flex flex-col gap-3">
+      {gapCtl}
+      <Tog label="إطار حول خانة المجموع" value={d.total.border !== false} onChange={(v) => set('total.border', v)} />
       <Txt label="عبارة المجموع" value={d.total.label} onChange={(v) => set('total.label', v)} />
       <Tog label="كتابة المبلغ بالحروف" value={d.total.words} onChange={(v) => set('total.words', v)} />
       {d.total.words && <div className="grid grid-cols-2 gap-3">
@@ -303,9 +315,12 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
   );
   if (sel === 'footer') return (
     <div className="flex flex-col gap-3">
+      {gapCtl}
       <Txt label="العبارة السفلية" value={d.footer.note} onChange={(v) => set('footer.note', v)} />
       <Txt label="عبارة التوقيع" value={d.footer.sign} onChange={(v) => set('footer.sign', v)} />
-      <Pic label="صورة الختم" value={d.footer.stamp} onChange={(v) => set('footer.stamp', v)} />
+      <Tog label="إطار حول أسفل الفاتورة" value={!!d.footer.frame} onChange={(v) => set('footer.frame', v)} />
+      <Tog label="خط فاصل أعلى أسفل الفاتورة" value={!!d.footer.line} onChange={(v) => set('footer.line', v)} />
+      <StampCtl d={d} set={set} />
       <Tog label="إظهار صورة الهوية الضريبية" value={d.footer.taxIds} onChange={(v) => set('footer.taxIds', v)} />
     </div>
   );
@@ -330,6 +345,7 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
   const missing = Object.keys(COLS).filter((k) => !d.columns.some((x) => x.key === k));
   return (
     <div className="flex flex-col gap-3.5">
+      {gapCtl}
       {c && (
         <div className="box !shadow-none p-3 flex flex-col gap-3 !bg-soft/50">
           <div className="flex items-center justify-between">
@@ -471,6 +487,23 @@ function ElementInspector({ el, d, up, onDel, onDup, onLayer, onBack, onTable, o
       {el.type === 'table' && <button className="btn" onClick={onTable}><Table2 size={15} />الأعمدة والرؤوس وقفل الفاتورة</button>}
       {el.type === 'total' && <button className="btn" onClick={onTotal}><Sigma size={15} />عبارة المجموع والكتابة بالحروف</button>}
       {el.type !== 'table' && el.type !== 'total' && <Range label="الشفافية" value={Math.round((st.opacity ?? 1) * 100)} min={5} max={100} unit="%" onChange={(v) => S('opacity')(v / 100)} />}
+    </div>
+  );
+}
+
+/** الختم الإلكتروني: صورة شفافة تُرفع مرة وتُسحب إلى أي مكان في الفاتورة */
+function StampCtl({ d, set }) {
+  const p = { x: 70, y: 930, w: 130, r: -8, ...d.stampPos };
+  return (
+    <div className="box !shadow-none p-3 flex flex-col gap-2.5">
+      <span className="font-semibold text-[13.5px] flex items-center gap-2"><Stamp size={16} className="text-accent" />الختم الإلكتروني</span>
+      <Pic label="صورة الختم (يُفضّل PNG بخلفية شفافة)" value={d.footer?.stamp} onChange={(v) => set('footer.stamp', v)} />
+      {d.footer?.stamp && layoutOf(d) !== 'free' && <>
+        <Tog label="إظهار الختم في الفاتورة" value={p.on !== false} onChange={(v) => set('stampPos', { ...p, on: v })} />
+        <Range label="دوران الختم" value={p.r} min={-45} max={45} unit="°" onChange={(v) => set('stampPos', { ...p, r: v })} />
+        <p className="text-[12px] text-muted">اسحب الختم في الفاتورة إلى المكان الذي تريده، وغيّر حجمه من زاويته.</p>
+      </>}
+      {d.footer?.stamp && layoutOf(d) === 'free' && <p className="text-[12px] text-muted">أضف الختم من زر «الختم» في شريط الأدوات ثم اسحبه حيث تريد.</p>}
     </div>
   );
 }

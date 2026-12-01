@@ -34,7 +34,7 @@ export default function Expenses() {
         <Field label="إلى" className="w-40"><Input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
         <div className="mr-auto box !shadow-none px-4 py-2 text-left"><div className="lbl !mb-0">مجموع المصاريف</div><div className="font-bold num text-[18px] head">{money(total)}</div></div>
       </div>
-      <div className="flex-1 min-h-0 flex gap-4">
+      <div className="flex-1 min-h-0 flex gap-3">
         <div className="box flex-1 min-w-0 overflow-auto">
           {rows.length === 0 ? <Empty icon={Wallet} text="لا توجد مصاريف ضمن الفترة" /> : (
             <table className="grid-t">
@@ -67,7 +67,7 @@ export default function Expenses() {
       {edit && (
         <Modal title={edit.id ? 'تعديل مصروف' : 'مصروف جديد'} onClose={() => setEdit(null)}
           footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <Field label="التاريخ"><Input type="date" value={edit.date} onChange={(e) => setEdit({ ...edit, date: e.target.value })} /></Field>
             <Field label="المبلغ"><Input type="number" autoFocus value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} /></Field>
             <div className="col-span-2"><span className="lbl">الصنف</span>

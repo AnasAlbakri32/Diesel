@@ -10,14 +10,14 @@ export function Page({ title, sub, actions, children }) {
   useEffect(() => { if (!shown) { shown = true; setTimeout(() => call('app_ready').catch(() => {})); } }, []);
   return (
     <div className="h-full flex flex-col fade-in">
-      <header className="flex items-end justify-between gap-4 px-8 pt-7 pb-5">
-        <div>
-          <h1 className="text-[23px] font-bold leading-tight">{title}</h1>
-          {sub && <p className="text-muted text-[13.5px] mt-1">{sub}</p>}
+      <header className="flex items-center justify-between gap-4 px-5 pt-3.5 pb-2.5">
+        <div className="min-w-0">
+          <h1 className="text-[19px] font-bold leading-tight">{title}</h1>
+          {sub && <p className="text-muted text-[12.5px] mt-0.5 truncate">{sub}</p>}
         </div>
-        <div className="flex items-center gap-2">{actions}</div>
+        <div className="flex items-center gap-1.5 shrink-0">{actions}</div>
       </header>
-      <div className="flex-1 min-h-0 px-8 pb-7 flex flex-col gap-4">{children}</div>
+      <div className="flex-1 min-h-0 px-5 pb-4 flex flex-col gap-2.5">{children}</div>
     </div>
   );
 }
@@ -65,7 +65,7 @@ export function Phones({ value, onChange }) {
 
 export function SearchBox({ value, onChange, placeholder = 'بحث…' }) {
   return (
-    <div className="relative w-72">
+    <div className="relative w-64">
       <Search size={16} className="absolute top-1/2 -translate-y-1/2 right-3 text-muted" />
       <input className="ctl pr-9" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
     </div>
@@ -79,14 +79,14 @@ export function Modal({ title, onClose, children, footer, wide, xl }) {
     return () => removeEventListener('keydown', k);
   }, [onClose]);
   return createPortal(
-    <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`box !bg-bg pop flex flex-col max-h-full w-full ${xl ? 'max-w-[1400px] h-full' : wide ? 'max-w-5xl' : 'max-w-xl'}`}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-line">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-line">
           <h2 className="text-[17px] font-bold">{title}</h2>
           <button className="btn btn-ghost btn-sm !px-2" onClick={onClose} aria-label="إغلاق"><X size={18} /></button>
         </div>
-        <div className={`overflow-auto p-6 ${xl ? 'flex-1 min-h-0 flex flex-col' : ''}`}>{children}</div>
-        {footer && <div className="flex justify-start gap-2 px-6 py-4 border-t border-line">{footer}</div>}
+        <div className={`overflow-auto p-5 ${xl ? 'flex-1 min-h-0 flex flex-col' : ''}`}>{children}</div>
+        {footer && <div className="flex justify-start gap-2 px-5 py-3 border-t border-line">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -105,13 +105,13 @@ export function Empty({ icon: I, text, action }) {
 
 export function Stat({ icon: I, label, value, hint, tone = 'accent' }) {
   return (
-    <div className="box p-5 flex items-start gap-4">
-      <span className="w-11 h-11 shrink-0 rounded-ctl grid place-items-center" style={{ color: `var(--${tone})`, background: `color-mix(in srgb, var(--${tone}) 13%, transparent)` }}>
+    <div className="box px-4 py-3 flex items-start gap-3">
+      <span className="w-10 h-10 shrink-0 rounded-ctl grid place-items-center" style={{ color: `var(--${tone})`, background: `color-mix(in srgb, var(--${tone}) 13%, transparent)` }}>
         <I size={21} strokeWidth={1.8} />
       </span>
       <div className="min-w-0">
         <div className="text-muted text-[13px]">{label}</div>
-        <div className="text-[22px] font-bold num leading-snug head">{value}</div>
+        <div className="text-[20px] font-bold num leading-snug head">{value}</div>
         {hint && <div className="text-muted text-[12px]">{hint}</div>}
       </div>
     </div>

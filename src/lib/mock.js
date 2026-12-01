@@ -50,7 +50,17 @@ const workshopsL = [{ id: 1, name: 'ورشة البكري لصيانة الآل�
 const usersL = [{ id: 1, name: 'أنس', username: 'admin', role: 'admin', color: '#D97757', active: 1, workshops: '*', last_login: '2026-12-01 20:10' },
   { id: 2, name: 'محمد عثمان', username: 'mohammed', role: 'accountant', color: '#0E7490', active: 1, workshops: '*', perms: '{"jobs":2,"sales":3,"reports":3,"profit":1}' },
   { id: 3, name: 'مصطفى خالد', username: 'mustafa', role: 'technician', color: '#3D5A45', active: 1, workshops: '[1]', perms: '{"jobs":2,"machines":2,"parts":1}' }];
+const kp = (k) => ({ revenue: 8.4e6 * k, cost: 4.9e6 * k, gross: 3.5e6 * k, expenses: 1.3e6 * k, net: 2.2e6 * k, maint: 5.1e6 * k, sales: 3.3e6 * k, labor: 1.9e6 * k, jobs: Math.round(34 * k), invoices: Math.round(51 * k), due: 1.6e6 * k });
 const api = {
+  ui_zoom: () => 1,
+  designs_get: () => ({ designs: null, design_id: null }),
+  exec_report: () => ({ now: kp(1), prev: kp(0.86), prev_range: ['2026-08-01', '2026-10-31'],
+    months: [['2026-09', 2.4, 1.5, 0.4], ['2026-10', 2.9, 1.7, 0.45], ['2026-11', 3.1, 1.7, 0.45]].map(([month, r, c, e]) => ({ month, revenue: r * 1e6, cost: c * 1e6, expense: e * 1e6, net: (r - c - e) * 1e6 })),
+    customers: [['مديرية بلدية الكوت', 3.9], ['شركة الرافدين للمقاولات', 2.6], ['حيدر عبد الأمير', 1.1], ['مديرية بلدية تلكيف', 0.8]].map(([name, r]) => ({ name, revenue: r * 1e6, profit: r * 0.27e6, docs: 5 })),
+    machines: [['EX-01 - حفارة كوماتسو PC200', 2.1], ['WL-03 - شفل كاتربلر 966H', 1.6], ['GR-02 - كريدر فولفو G940', 0.9]].map(([name, r]) => ({ name, revenue: r * 1e6, docs: 4 })),
+    materials: [['زيت هيدروليك 46', 6, 2.9], ['فلتر زيت محرك', 34, 0.85], ['طقم سيلات جك ذراع', 7, 0.66]].map(([name, qty, r]) => ({ name, qty, revenue: r * 1e6, profit: r * 0.2e6 })),
+    expense_cats: [['أجور العمال', 0.72], ['إيجار', 0.3], ['كهرباء', 0.15], ['وقود', 0.13]].map(([name, a]) => ({ name, amount: a * 1e6 })),
+    workshops: [] }),
   auth_state: () => ({ needs_setup: false, users: usersL }),
   login: ({ username }) => usersL.find((u) => u.username === username),
   auth_setup: () => usersL[0],

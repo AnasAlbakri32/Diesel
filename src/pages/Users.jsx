@@ -21,12 +21,12 @@ export default function Users() {
   return (
     <Page title="المستخدمون والصلاحيات" sub="حسابات الدخول، ودور كل مستخدم، والأقسام والورش المسموح له بها"
       actions={<button className="btn btn-main" onClick={() => setEdit({ role: 'accountant', active: 1, color: COLORS[(list?.length ?? 0) % COLORS.length], workshops: '*' })}><Plus size={17} />مستخدم جديد</button>}>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-4 content-start overflow-auto">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3 content-start overflow-auto">
         {list?.map((u) => {
           const p = parse(u.perms, {});
           const open = u.role === 'admin' ? MODULES.length : MODULES.filter(([k]) => (p[k] ?? 0) > 0).length;
           return (
-            <article key={u.id} className={`box p-5 flex flex-col gap-3 ${u.active ? '' : 'opacity-55'}`}>
+            <article key={u.id} className={`box p-4 flex flex-col gap-3 ${u.active ? '' : 'opacity-55'}`}>
               <div className="flex items-center gap-3">
                 <span className="w-12 h-12 rounded-full grid place-items-center text-white text-[19px] font-bold head" style={{ background: u.color }}>{u.name.trim()[0]}</span>
                 <div className="flex-1 min-w-0">

@@ -80,7 +80,8 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
     // أعمدة أُضيفت بعد الإصدار الأول
     for (t, col, ty) in [("invoice_items", "origin", "TEXT"), ("invoice_items", "unit", "TEXT"), ("jobs", "customer_id", "INTEGER"),
         ("invoice_items", "cost", "REAL"), ("job_parts", "cost", "REAL"), ("machines", "image", "TEXT"), ("parts", "image", "TEXT"),
-        ("jobs", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "workshop_id", "INTEGER DEFAULT 1"), ("workers", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "valid_until", "TEXT")] {
+        ("jobs", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "workshop_id", "INTEGER DEFAULT 1"), ("workers", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "valid_until", "TEXT"),
+        ("workshops", "designs", "TEXT"), ("workshops", "theme", "TEXT")] {
         let has = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{t}') WHERE name='{col}'")).and_then(|mut s| s.exists([])).map_err(e)?;
         if !has { c.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {col} {ty}")).map_err(e)?; }
     }
@@ -93,6 +94,8 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
             (SELECT value FROM settings WHERE key='tax_id_back'), (SELECT value FROM settings WHERE key='print_note'), (SELECT value FROM settings WHERE key='design_active');
             CREATE INDEX IF NOT EXISTS ix_jobs_ws ON jobs(workshop_id); CREATE INDEX IF NOT EXISTS ix_inv_ws ON invoices(workshop_id);").map_err(e)?;
     }
+    // كل ورشة تحتفظ بنماذج فواتيرها الخاصة؛ تُنسخ إليها النماذج المشتركة القديمة مرة واحدة
+    c.execute_batch("UPDATE workshops SET designs=(SELECT value FROM settings WHERE key='designs') WHERE designs IS NULL;").map_err(e)?;
     Ok(c)
 }
 

@@ -77,7 +77,8 @@ export function freeDesign(tpl) {
     { id: uid(), type: 'art', art: 'excavator', x: 160, y: 40, w: 130, h: 78, st: { color: '#ffffff' } },
     t('{company}', 300, 20, 460, 54, { size: 32, weight: 800, color: '#ffffff' }),
     t('لتصليح وتأهيل كافة أنواع الآليات والمعدات الديزل وبيع المواد الاحتياطية', 300, 72, 460, 28, { size: 14, color: '#ffffffd9' }),
-    t('{address}   •   هاتف: {phones}', 300, 104, 460, 30, { size: 13, weight: 700, color: '#ffffff' }),
+    t('{address}   •   هاتف: {phones}', 300, 98, 460, 24, { size: 13, weight: 700, color: '#ffffff' }),
+    t('المدير المفوض: {manager}   •   الرقم الضريبي: {tax_no}', 300, 122, 460, 22, { size: 12, weight: 600, color: '#ffffffd9' }),
     t('No. {no}', 560, 170, 200, 34, { size: 19, weight: 800, color: S }),
     t('{title}', 317, 170, 160, 34, { size: 15, weight: 700, color: P, align: 'center', stroke: P, sw: 1.5, radius: 17 }),
     t('التاريخ: {date}', 34, 170, 220, 34, { size: 15, weight: 700, align: 'left' }),
@@ -90,7 +91,6 @@ export function freeDesign(tpl) {
     { id: uid(), type: 'shape', shape: 'line', x: 34, y: 1030, w: 726, h: 3, st: { fill: P } },
     t('الغلط والسهو مرجوع للطرفين', 400, 1040, 360, 30, { size: 14, weight: 700 }),
     t('التوقيع', 34, 1040, 200, 30, { size: 15, weight: 700, color: S, align: 'center' }),
-    t('المدير المفوض: {manager}   الرقم الضريبي: {tax_no}', 34, 1076, 726, 24, { size: 12, color: '#555' }),
   ];
   return d;
 }
@@ -111,7 +111,7 @@ function El({ e, d, s, doc, v }) {
     );
   }
   if (e.type === 'image') {
-    const named = { logo: s.logo, tax_front: s.tax_id_front, tax_back: s.tax_id_back };
+    const named = { logo: s.logo, tax_front: s.tax_id_front, tax_back: s.tax_id_back, stamp: d.footer?.stamp };
     const src = e.src in named ? named[e.src] : e.src;
     return src ? <img src={src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: st.fit || 'contain', borderRadius: st.radius || 0, opacity: st.opacity ?? 1,
       border: st.sw ? `${st.sw}px solid ${st.stroke || '#333'}` : undefined, boxSizing: 'border-box' }} />

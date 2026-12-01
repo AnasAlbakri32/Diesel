@@ -57,7 +57,7 @@ export function PickCustomer({ onPick, cash }) {
     call('customer_save', { item: add }).then(async (id) => { await refresh(); onPick({ ...add, id }); }).catch((e) => say(e, true));
   };
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <div className="flex gap-3">
         <SearchBox value={q} onChange={setQ} placeholder="ابحث بالاسم أو الهاتف" />
         <button className="can-edit btn mr-auto" onClick={() => setAdd({})}><Plus size={16} />زبون جديد</button>
@@ -83,7 +83,7 @@ export function PickCustomer({ onPick, cash }) {
       {add && (
         <Modal title="زبون جديد" onClose={() => setAdd(null)}
           footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ ومتابعة</button><button className="btn" onClick={() => setAdd(null)}>إلغاء</button></>}>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <Field label="الاسم *" className="col-span-2"><Input autoFocus value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
             <Field label="أرقام الهاتف"><Phones value={add.phone} onChange={(phone) => setAdd({ ...add, phone })} /></Field>
             <Field label="العنوان"><Input value={add.address} onChange={(e) => setAdd({ ...add, address: e.target.value })} /></Field>
@@ -99,7 +99,7 @@ export function PickMachine({ customer, onPick, onBack, optional }) {
   const [add, setAdd] = useState(false);
   if (!list) return null;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
         <button className="btn btn-ghost btn-sm" onClick={onBack}><ChevronRight size={16} />تغيير الزبون</button>
         <span className="text-muted">آليات <b className="text-ink">{customer.name}</b></span>
@@ -209,7 +209,7 @@ function JobEditor({ init, onClose, onSaved }) {
         {j.id && <><button className="btn mr-auto" onClick={print}><Printer size={16} />طباعة</button>
           <button className="can-del btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button></>}
       </>}>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
         <div className="box !shadow-none p-4 flex items-center gap-6">
           <div className="flex items-center gap-3">
             <UserRound size={20} className="text-accent" />
@@ -223,7 +223,7 @@ function JobEditor({ init, onClose, onSaved }) {
           {!j.id && <button className="btn btn-sm mr-auto" onClick={() => setMach(null)}>تغيير الآلية</button>}
         </div>
 
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-4 gap-3">
           <Field label="تاريخ التصليح / الصيانة"><Input type="date" value={j.date_in} onChange={set('date_in')} autoFocus={!j.id} /></Field>
           <Field label="العطل" className="col-span-3"><Input value={j.complaint} onChange={set('complaint')} /></Field>
           <Field label="التشخيص الفني" className="col-span-2"><Area rows={2} value={j.diagnosis} onChange={set('diagnosis')} /></Field>
@@ -253,8 +253,8 @@ function JobEditor({ init, onClose, onSaved }) {
           </div>
         </section>
 
-        <div className="flex items-end gap-4 justify-between box !shadow-none p-4">
-          <div className="flex gap-4">
+        <div className="flex items-end gap-3 justify-between box !shadow-none p-4">
+          <div className="flex gap-3">
             <Field label="الخصم" className="w-36"><Input type="number" value={j.discount} onChange={set('discount')} /></Field>
             <Field label="المبلغ المدفوع" className="w-40"><Input type="number" value={j.paid} onChange={set('paid')} /></Field>
           </div>

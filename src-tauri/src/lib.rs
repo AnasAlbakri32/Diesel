@@ -529,17 +529,54 @@ fn expense_delete(s: S, id: i64) -> R<()> {
 
 /* ---------- الورش ---------- */
 
-const WS_FIELDS: &[&str] = &["name", "phone", "address", "manager", "tax_no", "logo", "tax_id_front", "tax_id_back", "print_note", "design_id"];
+const WS_FIELDS: &[&str] = &["name", "phone", "address", "manager", "tax_no", "logo", "tax_id_front", "tax_id_back", "print_note", "design_id", "designs", "theme"];
 
 #[tauri::command]
 fn workshops_list(s: S) -> R<Vec<Value>> {
-    rows(&lock(&s), "SELECT w.*, (SELECT COUNT(*) FROM jobs WHERE workshop_id=w.id) jobs, (SELECT COUNT(*) FROM invoices WHERE workshop_id=w.id) invoices,
+    rows(&lock(&s), "SELECT w.id, w.name, w.phone, w.address, w.manager, w.tax_no, w.logo, w.tax_id_front, w.tax_id_back, w.print_note, w.design_id, w.theme,
+        (SELECT COUNT(*) FROM jobs WHERE workshop_id=w.id) jobs, (SELECT COUNT(*) FROM invoices WHERE workshop_id=w.id) invoices,
         (SELECT COUNT(*) FROM workers WHERE workshop_id=w.id) workers FROM workshops w ORDER BY w.id", [])
 }
 
 #[tauri::command]
 fn workshop_save(s: S, item: Value) -> R<i64> {
-    upsert(&lock(&s), "workshops", WS_FIELDS, &item)
+    // تُحفظ الحقول المرسلة فقط حتى لا تُمسح نماذج الفواتير عند تعديل بيانات الورشة
+    let f: Vec<&str> = WS_FIELDS.iter().copied().filter(|k| item.get(*k).is_some() || item["id"].is_null()).collect();
+    upsert(&lock(&s), "workshops", &f, &item)
+}
+
+/// نماذج فواتير الورشة الحالية
+#[tauri::command]
+fn designs_get(s: S) -> R<Value> {
+    let c = lock(&s);
+    Ok(one(&c, "SELECT designs, design_id FROM workshops WHERE id=?1", [ws(&s)])?)
+}
+
+#[tauri::command]
+fn designs_set(s: S, designs: String, active: Option<String>) -> R<()> {
+    let c = lock(&s);
+    c.execute("UPDATE workshops SET designs=?1, design_id=COALESCE(?2, design_id) WHERE id=?3", params![designs, active, ws(&s)]).map(|_| ()).map_err(e)
+}
+
+/// حجم العرض: تلقائي حسب الشاشة أو نسبة يختارها المستخدم
+#[tauri::command]
+fn ui_zoom(w: tauri::WebviewWindow, z: Option<f64>) -> R<f64> {
+    let z = match z.filter(|x| *x > 0.0) {
+        Some(x) => x,
+        None => {
+            let (lw, lh) = w.current_monitor().ok().flatten()
+                .map(|m| (m.size().width as f64 / m.scale_factor(), m.size().height as f64 / m.scale_factor())).unwrap_or((1440.0, 900.0));
+            ((lw / 1440.0).min(lh / 880.0).clamp(0.8, 1.4) * 20.0).round() / 20.0
+        }
+    };
+    w.set_zoom(z).map_err(e)?;
+    Ok(z)
+}
+
+#[tauri::command]
+fn exec_report(s: S, f: Value) -> R<Value> {
+    let w = if f["all"].as_bool().unwrap_or(false) { 0 } else { ws(&s) };
+    report::exec(&lock(&s), q(&f, "from"), q(&f, "to"), w)
 }
 
 #[tauri::command]
@@ -669,7 +706,7 @@ pub fn run() {
             parts_list, part_save, part_delete, part_prices, jobs_list, job_get, job_save, job_delete,
             invoices_list, invoice_get, invoice_save, invoice_delete, dashboard,
             workers_list, worker_save, worker_delete, worker_entries, entry_save, entry_delete,
-            workshops_list, workshop_save, workshop_delete, workshop_use,
+            workshops_list, workshop_save, workshop_delete, workshop_use, designs_get, designs_set, ui_zoom, exec_report,
             auth_state, auth_setup, login, logout, users_list, user_save, user_delete, password_change, expenses_list, expense_save, expense_delete, report_run, export_xlsx, backup, restore, db_path
         ])
         .run(tauri::generate_context!())
@@ -725,6 +762,9 @@ mod tests {
         c.execute("INSERT INTO expenses(workshop_id,date,category,amount) VALUES(1,'2026-12-01','كهرباء',5)", []).unwrap();
         let n = report::run(&c, &json!({"kind":"net","group":"none"})).unwrap();
         assert_eq!(num(&n["totals"]["net"]), 10.0); // ربح 15 − مصروف 5
+        let x = report::exec(&c, "2026-12-01".into(), "2026-12-31".into(), 0).unwrap();
+        assert_eq!(num(&x["now"]["net"]), 10.0);
+        assert_eq!(x["prev_range"][0], "2026-10-31");
         let h = hash("s", "p");
         assert_eq!(h, hash("s", "p"));
         assert_ne!(h, hash("s", "q"));

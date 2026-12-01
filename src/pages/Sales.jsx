@@ -155,7 +155,7 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
         {!isSale && <Field label="ينتهي العرض بتاريخ" className="w-44"><Input type="date" value={v.valid_until} onChange={set('valid_until')} /></Field>}
       </div>
 
-      <div className="flex-1 min-h-0 flex gap-5">
+      <div className="flex-1 min-h-0 flex gap-3">
         <section className="w-[44%] shrink-0 flex flex-col min-h-0">
           <h3 className="font-bold mb-2 flex items-center gap-2">المواد<span className="text-muted font-normal text-[12.5px]">انقر على البطاقة أو اسحبها إلى الفاتورة</span></h3>
           <Catalog onAdd={add} typeId={mach?.type_id} />
@@ -167,7 +167,7 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
             <Items items={items} onChange={setItems} typeId={mach?.type_id} free />
             {over && <div className="mt-3 h-16 rounded-box border-2 border-dashed border-accent grid place-items-center text-accent font-semibold">أفلت المادة هنا لإضافتها</div>}
           </div>
-          <div className="flex items-end gap-4 justify-between box !shadow-none p-4 shrink-0">
+          <div className="flex items-end gap-3 justify-between box !shadow-none p-4 shrink-0">
             <div className="flex gap-3 flex-1">
               <Field label="الخصم" className="w-32"><Input type="number" value={v.discount} onChange={set('discount')} /></Field>
               {isSale && <Field label="المبلغ المدفوع" className="w-36"><Input type="number" value={v.paid} onChange={set('paid')} /></Field>}

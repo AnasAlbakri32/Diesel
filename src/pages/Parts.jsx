@@ -84,7 +84,7 @@ function PartForm({ item, onClose, onSaved }) {
   return (
     <Modal title={item.id ? 'تعديل قطعة غيار' : 'إضافة قطعة غيار'} onClose={onClose} wide
       footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
-      <div className="grid grid-cols-4 gap-4">
+      <div className="grid grid-cols-4 gap-3">
         <label className="row-span-2 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent relative min-h-36">
           {p.image ? <img src={p.image} alt="" className="w-full h-full object-cover absolute inset-0" /> : <span className="flex flex-col items-center gap-1 text-muted text-[13px]"><ImagePlus size={22} />صورة المادة</span>}
           {p.image && <button type="button" className="absolute top-1.5 left-1.5 tag bg-raise border border-line text-bad" onClick={(e) => { e.preventDefault(); setP({ ...p, image: '' }); }}>إزالة</button>}
