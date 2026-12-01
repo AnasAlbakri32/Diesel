@@ -140,7 +140,7 @@ export function UIProvider({ children }) {
 export function useLoad(fn, deps) {
   const [data, setData] = useState(null);
   const { say } = useUI();
-  const reload = useCallback(() => fn().then(setData).catch((e) => say(e, true)), deps); // eslint-disable-line
+  const reload = useCallback(() => fn().then((d) => { setData(d); return d; }).catch((e) => say(e, true)), deps); // eslint-disable-line
   useEffect(() => { reload(); }, [reload]);
   return [data, reload];
 }

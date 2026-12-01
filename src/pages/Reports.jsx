@@ -6,12 +6,12 @@ import { call, pickSave } from '../lib/api.js';
 import { money, qty, dmy, monthStart, today } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
-const G = { none: 'بدون تجميع', machine: 'حسب الآلية', machine_type: 'حسب نوع الآلية', part: 'حسب القطعة', part_category: 'حسب صنف القطعة', customer: 'حسب الزبون', technician: 'حسب الفني', status: 'حسب الحالة' };
+const G = { none: 'بدون تجميع', machine: 'حسب الآلية', machine_type: 'حسب نوع الآلية', part: 'حسب القطعة', part_category: 'حسب صنف القطعة', customer: 'حسب الزبون' };
 const KINDS = [
   { id: 'sales', label: 'قائمة المبيعات', icon: ReceiptText, groups: ['machine', 'machine_type', 'part', 'part_category', 'customer', 'none'] },
-  { id: 'jobs', label: 'قائمة الصيانة', icon: Wrench, groups: ['machine', 'machine_type', 'status', 'customer', 'none'] },
+  { id: 'jobs', label: 'قائمة الصيانة', icon: Wrench, groups: ['machine', 'machine_type', 'customer', 'none'] },
   { id: 'maint_parts', label: 'قطع الصيانة', icon: Cog, groups: ['machine', 'machine_type', 'part', 'part_category', 'none'] },
-  { id: 'labor', label: 'أجور العمل', icon: HardHat, groups: ['machine', 'machine_type', 'technician', 'none'] },
+  { id: 'labor', label: 'أجور العمل', icon: HardHat, groups: ['machine', 'machine_type', 'customer', 'none'] },
   { id: 'prices', label: 'أسعار القطع', icon: Tags, groups: ['part_category', 'machine_type', 'none'], noDate: true },
 ];
 

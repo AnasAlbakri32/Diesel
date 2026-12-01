@@ -62,7 +62,7 @@ export default function App() {
                 );
               })}
             </nav>
-            <div className="px-5 py-4 text-[11.5px] text-muted border-t border-line">الإصدار 1.0.0</div>
+            <div className="px-5 py-4 text-[11.5px] text-muted border-t border-line">الإصدار 1.1.0</div>
           </aside>
           <main className="flex-1 min-w-0 overflow-hidden">
             <Suspense fallback={null}>

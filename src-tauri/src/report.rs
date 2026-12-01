@@ -24,39 +24,36 @@ fn group_expr(kind: &str, g: &str) -> &'static str {
         (_, "part_category") if items => PCAT,
         (_, "part") if items => PART,
         (_, "customer") => CUST,
-        ("labor", "technician") => "COALESCE(NULLIF(l.technician,''),'غير محدد')",
-        ("jobs", "status") => "CASE j.status WHEN 'done' THEN 'منجز' WHEN 'work' THEN 'قيد العمل' ELSE 'مفتوح' END",
         _ => "'الكل'",
     }
 }
 
 fn spec(kind: &str, g: &str) -> R<(String, Vec<Col>, &'static str)> {
     let grp = group_expr(kind, g);
-    let jm = "LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=m.customer_id";
+    let jm = "LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id)";
     Ok(match kind {
-        "sales" => (format!("SELECT {grp} grp, v.date, v.no, {CUST} customer, {MACHINE} machine, {MTYPE} mtype, i.code, i.name, {PCAT} cat, i.qty, i.price, i.qty*i.price amount
+        "sales" => (format!("SELECT {grp} grp, v.date, v.no, {CUST} customer, {MACHINE} machine, {MTYPE} mtype, i.name, i.origin, i.unit, {PCAT} cat, i.qty, i.price, i.qty*i.price amount
             FROM invoice_items i JOIN invoices v ON v.id=i.invoice_id LEFT JOIN parts p ON p.id=i.part_id LEFT JOIN part_categories pc ON pc.id=p.category_id
             LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=v.customer_id
             WHERE v.kind='sale' AND v.date BETWEEN ?1 AND ?2 ORDER BY grp, v.date, v.id"),
-            vec![("date", "التاريخ", 't'), ("no", "رقم الفاتورة", 't'), ("customer", "الزبون", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'),
-                 ("code", "رمز القطعة", 't'), ("name", "القطعة", 't'), ("cat", "صنف القطعة", 't'), ("qty", "الكمية", 'n'), ("price", "السعر", 'n'), ("amount", "المبلغ", 'm')],
+            vec![("date", "التاريخ", 't'), ("no", "رقم الفاتورة", 't'), ("customer", "الزبون / المالك", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'),
+                 ("name", "المادة", 't'), ("origin", "المنشأ", 't'), ("unit", "وحدة القياس", 't'), ("cat", "صنف القطعة", 't'), ("qty", "الكمية", 'n'), ("price", "سعر البيع", 'n'), ("amount", "إجمالي سعر البيع", 'm')],
             "قائمة المبيعات"),
         "maint_parts" => (format!("SELECT {grp} grp, j.date_in date, j.no, {MACHINE} machine, {MTYPE} mtype, {CUST} customer, i.code, i.name, {PCAT} cat, i.qty, i.price, i.qty*i.price amount
             FROM job_parts i JOIN jobs j ON j.id=i.job_id LEFT JOIN parts p ON p.id=i.part_id LEFT JOIN part_categories pc ON pc.id=p.category_id {jm}
             WHERE j.date_in BETWEEN ?1 AND ?2 ORDER BY grp, j.date_in, j.id"),
-            vec![("date", "التاريخ", 't'), ("no", "أمر الصيانة", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'), ("customer", "المالك", 't'),
+            vec![("date", "تاريخ التصليح", 't'), ("no", "أمر الصيانة", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'), ("customer", "المالك", 't'),
                  ("code", "رمز القطعة", 't'), ("name", "القطعة", 't'), ("cat", "صنف القطعة", 't'), ("qty", "الكمية", 'n'), ("price", "السعر", 'n'), ("amount", "المبلغ", 'm')],
             "قطع الغيار المصروفة في الصيانة"),
-        "labor" => (format!("SELECT {grp} grp, j.date_in date, j.no, {MACHINE} machine, {MTYPE} mtype, l.work, l.technician, l.hours, l.amount
+        "labor" => (format!("SELECT {grp} grp, j.date_in date, j.no, {MACHINE} machine, {MTYPE} mtype, {CUST} customer, l.work, l.amount
             FROM job_labor l JOIN jobs j ON j.id=l.job_id {jm} WHERE j.date_in BETWEEN ?1 AND ?2 ORDER BY grp, j.date_in, j.id"),
-            vec![("date", "التاريخ", 't'), ("no", "أمر الصيانة", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'),
-                 ("work", "العمل المنجز", 't'), ("technician", "الفني", 't'), ("hours", "الساعات", 'n'), ("amount", "الأجر", 'm')],
+            vec![("date", "تاريخ التصليح", 't'), ("no", "أمر الصيانة", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'),
+                 ("customer", "المالك", 't'), ("work", "العمل المنجز", 't'), ("amount", "كلفة التصليح", 'm')],
             "أجور العمل"),
-        "jobs" => (format!("SELECT {grp} grp, j.date_in date, j.no, {MACHINE} machine, {MTYPE} mtype, {CUST} customer, j.complaint,
-            CASE j.status WHEN 'done' THEN 'منجز' WHEN 'work' THEN 'قيد العمل' ELSE 'مفتوح' END status, j.parts_total, j.labor_total, j.discount, j.total
+        "jobs" => (format!("SELECT {grp} grp, j.date_in date, j.no, {MACHINE} machine, {MTYPE} mtype, {CUST} customer, j.complaint, j.parts_total, j.labor_total, j.discount, j.total
             FROM jobs j {jm} WHERE j.date_in BETWEEN ?1 AND ?2 ORDER BY grp, j.date_in, j.id"),
-            vec![("date", "التاريخ", 't'), ("no", "أمر الصيانة", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'), ("customer", "المالك", 't'), ("complaint", "العطل", 't'),
-                 ("status", "الحالة", 't'), ("parts_total", "قطع الغيار", 'm'), ("labor_total", "الأجور", 'm'), ("discount", "الخصم", 'm'), ("total", "الإجمالي", 'm')],
+            vec![("date", "تاريخ التصليح", 't'), ("no", "أمر الصيانة", 't'), ("machine", "الآلية", 't'), ("mtype", "نوع الآلية", 't'), ("customer", "المالك", 't'), ("complaint", "العطل", 't'),
+                 ("parts_total", "قطع الغيار", 'm'), ("labor_total", "كلفة التصليح", 'm'), ("discount", "الخصم", 'm'), ("total", "الإجمالي", 'm')],
             "قائمة الصيانة"),
         "prices" => {
             let fits = if g == "machine_type" { "LEFT JOIN part_fits f ON f.part_id=p.id LEFT JOIN machine_types mt ON mt.id=f.type_id" } else { "" };

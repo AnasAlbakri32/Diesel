@@ -16,7 +16,7 @@ export default function Sales({ arg }) {
   const [open, setOpen] = useState(arg?.new ? { kind } : null);
 
   return (
-    <Page title="المبيعات وعروض الأسعار" sub="فواتير بيع قطع الغيار تُنقص المخزون، وعروض الأسعار للتوثيق فقط"
+    <Page title="المبيعات وعروض الأسعار" sub="فواتير التجهيز وعروض الأسعار؛ لا تؤثر على أرصدة المخزن"
       actions={<button className="btn btn-main" onClick={() => setOpen({ kind })}><Plus size={17} />{kind === 'sale' ? 'فاتورة جديدة' : 'عرض أسعار جديد'}</button>}>
       <div className="flex gap-3 items-center">
         <Tabs value={kind} onChange={setKind} items={[['sale', 'فواتير البيع'], ['quote', 'عروض الأسعار']]} />
@@ -25,7 +25,7 @@ export default function Sales({ arg }) {
       <div className="box flex-1 min-h-0 overflow-auto">
         {list?.length === 0 ? <Empty icon={ReceiptText} text={kind === 'sale' ? 'لا توجد فواتير بيع' : 'لا توجد عروض أسعار'} /> : (
           <table className="grid-t">
-            <thead><tr><th>الرقم</th><th>التاريخ</th><th>الزبون</th><th>الآلية</th><th>عدد البنود</th><th>الإجمالي</th>{kind === 'sale' && <th>المتبقي</th>}</tr></thead>
+            <thead><tr><th>الرقم</th><th>التاريخ</th><th>الزبون / المالك</th><th>الآلية</th><th>عدد المواد</th><th>الإجمالي</th>{kind === 'sale' && <th>المتبقي</th>}</tr></thead>
             <tbody>
               {list?.map((v) => (
                 <tr key={v.id} className="cursor-pointer" onClick={() => setOpen({ id: v.id, kind })}>
@@ -74,19 +74,19 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
   const isSale = v.kind === 'sale';
 
   const save = () => {
-    if (!items.length) return say('أضف قطعة واحدة على الأقل', true);
+    if (!items.some((x) => x.name?.trim())) return say('أضف مادة واحدة على الأقل', true);
     call('invoice_save', { inv: { ...v, customer_id: +v.customer_id || null, machine_id: +v.machine_id || null, discount: +v.discount || 0, paid: isSale ? +v.paid || 0 : 0 }, items })
       .then(() => { say(`حُفظ ${KIND[v.kind]}`); onSaved(); }).catch((e) => say(e, true));
   };
   const del = async () => {
-    if (!(await confirm(`حذف ${KIND[v.kind]} ${v.no}؟${isSale ? ' ستُعاد الكميات إلى المخزون.' : ''}`))) return;
+    if (!(await confirm(`حذف ${KIND[v.kind]} ${v.no}؟`))) return;
     call('invoice_delete', { id: v.id }).then(() => { say('تم الحذف'); onSaved(); }).catch((e) => say(e, true));
   };
   const print = () => printDoc(
-    <Doc s={settings} title={KIND[v.kind]} no={v.no} date={dmy(v.date)} sign={isSale ? ['المستلم', 'المحاسب', 'المدير'] : ['المدير']}
-      meta={[['الزبون', cust?.name || v.customer || 'زبون نقدي'], ['الهاتف', cust?.phone || v.phone], ['الآلية', mach && `${mach.name} ${mach.code || ''}`], ['نوع الآلية', mach?.type_name]]}
+    <Doc s={settings} title={KIND[v.kind]} no={v.no} date={dmy(v.date)} ids sign={isSale ? ['المستلم', 'المدير المفوض'] : ['المدير المفوض']}
+      meta={[['الزبون / المالك', cust?.name || v.customer || 'زبون نقدي'], ['الآلية', mach && [mach.name, mach.code && `رقم ${mach.code}`].filter(Boolean).join(' — ')], ['نوع الآلية', mach?.type_name]]}
       totals={[['المجموع', money(sum)], ...(+v.discount ? [['الخصم', money(v.discount)]] : []), ['الإجمالي', money(total), 1], ...(isSale ? [['المدفوع', money(v.paid)], ['المتبقي', money(total - v.paid)]] : [])]}>
-      <Grid cols={[['i', 'ت'], ['code', 'الرمز'], ['name', 'القطعة'], ['q', 'الكمية'], ['p', 'السعر'], ['a', 'المبلغ']]}
+      <Grid cols={[['i', 'ت'], ['name', 'اسم المادة'], ['origin', 'المنشأ'], ['unit', 'وحدة القياس'], ['q', 'الكمية'], ['p', 'سعر البيع'], ['a', 'إجمالي سعر البيع']]}
         rows={items.map((x, i) => ({ ...x, i: i + 1, q: qty(x.qty), p: money(x.price), a: money(x.qty * x.price) }))} />
       {v.notes && <p style={{ marginTop: 10 }}>ملاحظات: {v.notes}</p>}
       {!isSale && <p style={{ marginTop: 10, color: '#6b6560' }}>الأسعار أعلاه لأغراض العرض ولا تُعدّ فاتورة.</p>}
@@ -106,16 +106,16 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
       </>}>
       <div className="flex flex-col gap-5">
         <div className="grid grid-cols-4 gap-4">
-          <Field label="الزبون"><Select items={customers} empty="زبون نقدي" value={v.customer_id} onChange={set('customer_id')} /></Field>
+          <Field label="الزبون / المالك"><Select items={customers} empty="زبون نقدي" value={v.customer_id} onChange={set('customer_id')} /></Field>
           <Field label="الآلية (اختياري)" className="col-span-2">
             <select className="ctl" value={v.machine_id ?? ''} onChange={set('machine_id')}>
               <option value="">— بدون —</option>
               {machines.filter((m) => !+v.customer_id || m.customer_id === +v.customer_id).map((m) => <option key={m.id} value={m.id}>{[m.code, m.name, m.type_name && `(${m.type_name})`].filter(Boolean).join(' ')}</option>)}
             </select>
           </Field>
-          <Field label="التاريخ"><Input type="date" value={v.date} onChange={set('date')} /></Field>
+          <Field label="تاريخ الفاتورة"><Input type="date" value={v.date} onChange={set('date')} /></Field>
         </div>
-        <Items items={items} onChange={setItems} typeId={mach?.type_id} />
+        <Items items={items} onChange={setItems} typeId={mach?.type_id} free />
         <div className="flex items-end gap-4 justify-between box !shadow-none p-4">
           <div className="flex gap-4 flex-1">
             <Field label="الخصم" className="w-36"><Input type="number" value={v.discount} onChange={set('discount')} /></Field>

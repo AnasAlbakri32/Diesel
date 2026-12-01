@@ -17,7 +17,7 @@ const c = { line: '#d9d4cc', soft: '#f4f1ec', muted: '#6b6560' };
 const th = { background: c.soft, border: `1px solid ${c.line}`, padding: '6px 8px', fontWeight: 600, textAlign: 'right', fontSize: 12 };
 const td = { border: `1px solid ${c.line}`, padding: '5px 8px', fontSize: 12 };
 
-export function Doc({ s, title, no, date, meta = [], children, totals = [], sign = ['المستلم', 'المحاسب', 'المدير'] }) {
+export function Doc({ s, title, no, date, meta = [], children, totals = [], sign = ['المستلم', 'المحاسب', 'المدير'], ids }) {
   return (
     <div dir="rtl" style={{ fontSize: 12.5, color: '#111', position: 'relative' }}>
       {s.logo && <img src={s.logo} alt="" style={{ position: 'fixed', top: '35%', left: '50%', width: 300, transform: 'translate(-50%,-50%)', opacity: 0.06 }} />}
@@ -26,7 +26,8 @@ export function Doc({ s, title, no, date, meta = [], children, totals = [], sign
           {s.logo && <img src={s.logo} alt="" style={{ width: 62, height: 62, objectFit: 'contain' }} />}
           <div>
             <div style={{ fontSize: 19, fontWeight: 700 }}>{s.company || 'ورشة الديزل'}</div>
-            <div style={{ color: c.muted }}>{[s.address, s.phone].filter(Boolean).join(' — ')}</div>
+            <div style={{ color: c.muted }}>{[s.address, s.phone && `هاتف ${s.phone}`].filter(Boolean).join(' — ')}</div>
+            <div style={{ color: c.muted }}>{[s.manager && `المدير المفوض: ${s.manager}`, s.tax_no && `الرقم الضريبي: ${s.tax_no}`].filter(Boolean).join(' — ')}</div>
           </div>
         </div>
         <div style={{ textAlign: 'left' }}>
@@ -47,6 +48,12 @@ export function Doc({ s, title, no, date, meta = [], children, totals = [], sign
         </table>
       )}
       {s.print_note && <p style={{ marginTop: 18, color: c.muted }}>{s.print_note}</p>}
+      {ids && (s.tax_id_front || s.tax_id_back) && (
+        <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', marginTop: 18 }}>
+          <span style={{ color: c.muted }}>الهوية الضريبية:</span>
+          {[s.tax_id_front, s.tax_id_back].filter(Boolean).map((x, i) => <img key={i} src={x} alt="" style={{ width: 160, border: `1px solid ${c.line}`, borderRadius: 4 }} />)}
+        </div>
+      )}
       <div style={{ display: 'flex', justifyContent: 'space-around', marginTop: 44 }}>
         {sign.map((x) => <div key={x} style={{ textAlign: 'center', minWidth: 120, borderTop: `1px solid ${c.line}`, paddingTop: 6 }}>{x}</div>)}
       </div>

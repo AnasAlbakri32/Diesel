@@ -15,19 +15,20 @@ export default function SettingsPage() {
   useEffect(() => { call('db_path').then(setPath).catch(() => {}); }, []);
   const set = (k) => (e) => setS({ ...s, [k]: e.target.value });
 
-  const saveInfo = () => call('settings_set', { data: { company: s.company, phone: s.phone, address: s.address, logo: s.logo, print_note: s.print_note } })
+  const saveInfo = () => call('settings_set', { data: Object.fromEntries(['company', 'phone', 'address', 'manager', 'tax_no', 'logo', 'tax_id_front', 'tax_id_back', 'print_note'].map((k) => [k, s[k] ?? ''])) })
     .then(() => { refresh(); say('حُفظت بيانات الورشة'); }).catch((e) => say(e, true));
   const choose = (patch) => { const n = { ...look, ...patch }; setLook(n); applyTheme(n); };
 
-  const logo = (e) => {
+  // تصغير الصورة قبل حفظها حتى لا تثقل قاعدة البيانات
+  const image = (key, max, type = 'image/png') => (e) => {
     const file = e.target.files[0];
     if (!file) return;
     const img = new Image();
     img.onload = () => {
-      const k = Math.min(1, 320 / Math.max(img.width, img.height));
+      const k = Math.min(1, max / Math.max(img.width, img.height));
       const cv = Object.assign(document.createElement('canvas'), { width: img.width * k, height: img.height * k });
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      setS({ ...s, logo: cv.toDataURL('image/png') });
+      setS((o) => ({ ...o, [key]: cv.toDataURL(type, 0.85) }));
       URL.revokeObjectURL(img.src);
     };
     img.src = URL.createObjectURL(file);
@@ -50,7 +51,7 @@ export default function SettingsPage() {
           <div className="flex gap-4 items-center">
             <label className="w-20 h-20 shrink-0 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent">
               {s.logo ? <img src={s.logo} alt="" className="w-full h-full object-contain" /> : <ImagePlus className="text-muted" />}
-              <input type="file" accept="image/*" hidden onChange={logo} />
+              <input type="file" accept="image/*" hidden onChange={image('logo', 320)} />
             </label>
             <div className="text-[13px] text-muted">الشعار يظهر في رأس الفواتير وبطاقات الصيانة، وكعلامة مائية خفيفة في خلفيتها.
               {s.logo && <button className="block text-bad mt-1" onClick={() => setS({ ...s, logo: '' })}>إزالة الشعار</button>}</div>
@@ -59,6 +60,20 @@ export default function SettingsPage() {
           <div className="grid grid-cols-2 gap-4">
             <Field label="أرقام الهاتف"><Input value={s.phone} onChange={set('phone')} /></Field>
             <Field label="العنوان"><Input value={s.address} onChange={set('address')} /></Field>
+            <Field label="اسم المدير المفوض"><Input value={s.manager} onChange={set('manager')} /></Field>
+            <Field label="الرقم الضريبي"><Input value={s.tax_no} onChange={set('tax_no')} /></Field>
+          </div>
+          <div>
+            <span className="lbl">صورة الهوية الضريبية (تظهر مصغّرة أسفل فواتير البيع)</span>
+            <div className="grid grid-cols-2 gap-4">
+              {[['tax_id_front', 'الوجه'], ['tax_id_back', 'الظهر']].map(([k, l]) => (
+                <label key={k} className="h-28 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent relative">
+                  {s[k] ? <img src={s[k]} alt="" className="w-full h-full object-contain" /> : <span className="flex flex-col items-center gap-1 text-muted text-[13px]"><ImagePlus size={20} />{l}</span>}
+                  {s[k] && <button type="button" className="absolute top-1.5 left-1.5 tag bg-raise border border-line text-bad" onClick={(e) => { e.preventDefault(); setS({ ...s, [k]: '' }); }}>إزالة</button>}
+                  <input type="file" accept="image/*" hidden onChange={image(k, 900, 'image/jpeg')} />
+                </label>
+              ))}
+            </div>
           </div>
           <Field label="ملاحظة أسفل المطبوعات"><Area rows={2} value={s.print_note} onChange={set('print_note')} placeholder="مثال: البضاعة المباعة لا ترد بعد التركيب" /></Field>
           <button className="btn btn-main self-start" onClick={saveInfo}>حفظ البيانات</button>

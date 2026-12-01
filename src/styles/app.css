@@ -54,6 +54,7 @@
 [data-theme="dark"][data-accent="b"] { --accent: #38BDF8; --accent-ink: #06202C; --soft: #13262F; }
 [data-theme="dark"][data-bg="forest"] { --bg: #0D1614; --card: #15201D; --raise: #1B2824; --line: #24332E; }
 
+@layer base {
 html, body, #root { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
@@ -68,6 +69,7 @@ input, textarea, .selectable { user-select: text; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 10px; border: 3px solid var(--bg); }
 ::-webkit-scrollbar-track { background: transparent; }
+}
 
 @layer components {
   .box { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }

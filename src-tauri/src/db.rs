@@ -62,6 +62,11 @@ CREATE INDEX IF NOT EXISTS ix_inv_date ON invoices(kind, date);
 pub fn open(path: &std::path::Path) -> R<Connection> {
     let c = Connection::open(path).map_err(e)?;
     c.execute_batch(SCHEMA).map_err(e)?;
+    // أعمدة أُضيفت بعد الإصدار الأول
+    for (t, col, ty) in [("invoice_items", "origin", "TEXT"), ("invoice_items", "unit", "TEXT"), ("jobs", "customer_id", "INTEGER")] {
+        let has = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{t}') WHERE name='{col}'")).and_then(|mut s| s.exists([])).map_err(e)?;
+        if !has { c.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {col} {ty}")).map_err(e)?; }
+    }
     Ok(c)
 }
 

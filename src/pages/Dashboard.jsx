@@ -1,7 +1,7 @@
 import { Truck, Cog, Wrench, Wallet, AlertTriangle, CalendarClock, Plus, ReceiptText } from 'lucide-react';
 import { Page, Stat, useLoad } from '../components/ui.jsx';
 import { call } from '../lib/api.js';
-import { money, qty, dmy, daysTo, STATUS } from '../lib/fmt.js';
+import { money, qty, dmy, daysTo } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
 const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
@@ -22,8 +22,8 @@ export default function Dashboard() {
       <div className="overflow-auto -mx-2 px-2 flex flex-col gap-4">
         <div className="grid grid-cols-4 gap-4">
           <Stat icon={Wallet} label="مبيعات الشهر" value={money(d.month_sales)} hint="دينار عراقي" />
-          <Stat icon={Wrench} label="إيراد الصيانة" value={money(d.month_jobs)} hint={`منها أجور عمل ${money(d.month_labor)}`} tone="good" />
-          <Stat icon={Truck} label="أوامر غير منجزة" value={d.open_jobs} hint={`من أصل ${d.machines} آلية مسجلة`} tone="warn" />
+          <Stat icon={Wrench} label="إيراد الصيانة" value={money(d.month_jobs)} hint={`منها كلفة تصليح ${money(d.month_labor)}`} tone="good" />
+          <Stat icon={Truck} label="أوامر صيانة هذا الشهر" value={d.month_count} hint={`من أصل ${d.machines} آلية مسجلة`} tone="warn" />
           <Stat icon={Cog} label="قيمة المخزون" value={money(d.stock_value)} hint={`${d.parts} قطعة، ${d.low} تحت الحد`} tone={d.low ? 'bad' : 'good'} />
         </div>
 
@@ -82,9 +82,8 @@ export default function Dashboard() {
               {d.recent.map((j) => (
                 <tr key={j.id} className="cursor-pointer" onClick={() => go('jobs', { k: Date.now(), open: j.id })}>
                   <td className="num text-muted w-24">{j.no}</td>
-                  <td>{j.machine || '—'}</td>
+                  <td>{j.machine || '—'}<div className="text-[12px] text-muted">{j.customer}</div></td>
                   <td className="num text-muted">{dmy(j.date_in)}</td>
-                  <td><span className={`tag ${STATUS[j.status]?.cls}`}>{STATUS[j.status]?.label}</span></td>
                   <td className="num font-medium text-left">{money(j.total)}</td>
                 </tr>
               ))}
