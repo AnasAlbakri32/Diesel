@@ -528,7 +528,14 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, onMoveSec, on
         </div>
         <div style={{ display: 'flex', gap: 18, marginTop: 6, fontWeight: 700 }}>
           <span style={{ flex: 1, borderBottom: '1px dotted #999' }}>{d.meta.customer}: <span style={{ fontWeight: 600 }}>{doc.customer}</span> <span style={{ fontWeight: 600, color: '#555' }}>{d.meta.respected}</span></span>
-          {d.meta.address && <span style={{ width: '34%', borderBottom: '1px dotted #999' }}>العنوان: <span style={{ fontWeight: 600 }}>{doc.address}</span></span>}
+          {/* عنوان الزبون وهاتفه يظهران إن وُجدا */}
+          {((d.meta.address && doc.address) || (d.meta.phone !== false && doc.phone)) && (
+            <span style={{ maxWidth: '46%', borderBottom: '1px dotted #999' }}>
+              {d.meta.address && doc.address && <>العنوان: <span style={{ fontWeight: 600 }}>{doc.address}</span></>}
+              {d.meta.address && doc.address && d.meta.phone !== false && doc.phone && <span style={{ margin: '0 8px', color: '#999' }}>|</span>}
+              {d.meta.phone !== false && doc.phone && <>هاتف: <span style={{ fontWeight: 600, direction: 'ltr', display: 'inline-block' }}>{doc.phone}</span></>}
+            </span>
+          )}
         </div>
         {(d.meta.machine && doc.machine || pg || doc.valid) && (
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 5, fontWeight: 700 }}>
@@ -611,7 +618,7 @@ export function InvoicePages({ d, s, doc }) {
 
 /** بيانات تجريبية للمعاينة في شاشة التصميم */
 export const SAMPLE = {
-  title: 'فاتورة بيع', no: '168', date: '2026/12/01', customer: 'مديرية بلدية الكوت', address: 'الكوت', machine: 'حفارة - كوماتسو PC200 - رقم الآلية 125 - رقم الشاصي KMT200-88412',
+  title: 'فاتورة بيع', no: '168', date: '2026/12/01', customer: 'مديرية بلدية الكوت', address: 'الكوت', phone: '07801234567', machine: 'حفارة - كوماتسو PC200 - رقم الآلية 125 - رقم الشاصي KMT200-88412',
   rows: [
     { details: 'خلفية اكسل ايطالي', origin: 'ايطالي', unit: 'قطعة', qty: 1, price: 135000, amount: 135000 },
     { details: 'جنط اكسل ايطالي', origin: 'ايطالي', unit: 'قطعة', qty: 1, price: 90000, amount: 90000 },
@@ -623,7 +630,7 @@ export const SAMPLE = {
 };
 
 /** يحوّل فاتورة أو أمر صيانة إلى بيانات النموذج */
-export function toDoc({ title, no, date, iso, customer, address, machine, items = [], labor = [], discount = 0, paid = 0, quote, valid, notes, ret }) {
+export function toDoc({ title, no, date, iso, customer, address, phone, machine, items = [], labor = [], discount = 0, paid = 0, quote, valid, notes, ret }) {
   const rows = [
     ...items.map((x) => ({ details: x.name, origin: x.origin, unit: x.unit, qty: x.qty, price: x.price, amount: x.qty * x.price, warranty: wText(x.warranty), w: x.warranty })),
     ...labor.filter((l) => +l.amount).map((l) => ({ details: l.work || 'أجور عمل', amount: +l.amount, warranty: wText(l.warranty), w: l.warranty })),
@@ -631,7 +638,7 @@ export function toDoc({ title, no, date, iso, customer, address, machine, items 
   const sum = rows.reduce((a, r) => a + r.amount, 0);
   // بيان الضمان: لكل بند مضمون مدته وتاريخ انتهائه محسوباً من تاريخ المستند
   const warranty = quote || ret ? [] : rows.filter((r) => r.warranty).map((r) => ({ name: r.details, text: r.warranty, until: wDmy(wUntil(r.w, iso)) }));
-  return { title, no, date, customer, address, machine, rows, discount: +discount || 0, paid: +paid || 0, total: sum - (+discount || 0), quote, valid, notes: notes?.trim() || '', warranty, ret };
+  return { title, no, date, customer, address, phone, machine, rows, discount: +discount || 0, paid: +paid || 0, total: sum - (+discount || 0), quote, valid, notes: notes?.trim() || '', warranty, ret };
 }
 
 /** سطر الضمان والملاحظات أسفل الجدول */

@@ -450,13 +450,13 @@ fn return_source(s: S, kind: String, id: i64, except: Option<i64>) -> R<Value> {
     let ex = except.unwrap_or(0);
     let done = "(SELECT COALESCE(SUM(ri.qty),0) FROM invoice_items ri JOIN invoices r ON r.id=ri.invoice_id WHERE r.kind='return' AND r.id<>?2 AND ri.src_line=";
     let (head, lines) = if kind == "job" {
-        (one(&c, "SELECT j.id, j.no, j.date_in date, j.customer_id, j.machine_id, c.name customer, c.address, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name
+        (one(&c, "SELECT j.id, j.no, j.date_in date, j.customer_id, j.machine_id, c.name customer, c.address, c.phone, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name
             FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) WHERE j.id=?1", [id])?,
          rows(&c, &format!("SELECT 'l:'||l.id src_line, 'labor' kind, NULL part_id, COALESCE(NULLIF(l.work,''),'أجور عمل') name, '' origin, '' unit, 1 qty, l.amount price, 0 cost, l.warranty,
                 {done}'l:'||l.id) returned FROM job_labor l WHERE l.job_id=?1 AND l.amount>0
             UNION ALL SELECT 'p:'||p.id, 'part', p.part_id, p.name, '', '', p.qty, p.price, p.cost, p.warranty, {done}'p:'||p.id) FROM job_parts p WHERE p.job_id=?1"), params![id, ex])?)
     } else {
-        (one(&c, "SELECT v.id, v.no, v.date, v.customer_id, v.machine_id, c.name customer, c.address, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name
+        (one(&c, "SELECT v.id, v.no, v.date, v.customer_id, v.machine_id, c.name customer, c.address, c.phone, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name
             FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id WHERE v.id=?1 AND v.kind='sale'", [id])?,
          rows(&c, &format!("SELECT 'i:'||i.id src_line, 'part' kind, i.part_id, i.name, i.origin, i.unit, i.qty, i.price, i.cost, i.warranty, {done}'i:'||i.id) returned
             FROM invoice_items i WHERE i.invoice_id=?1 ORDER BY i.id"), params![id, ex])?)
@@ -557,7 +557,7 @@ fn statement_source(s: S, f: Value) -> R<Value> {
     let c = lock(&s);
     let p = params![id(&f, "customer_id"), q(&f, "from"), q(&f, "to"), id(&f, "machine_id"), ws(&s)];
     let ret = "(SELECT COALESCE(SUM(ri.qty),0) FROM invoice_items ri JOIN invoices r ON r.id=ri.invoice_id WHERE r.kind='return' AND ri.src_line=";
-    let mach = "mt.name type_name, m.name machine, m.code machine_code, m.serial machine_serial";
+    let mach = "m.id machine_id, mt.name type_name, m.name machine, m.code machine_code, m.serial machine_serial, m.brand machine_brand, m.model machine_model, m.year machine_year, m.plate machine_plate";
     let parts = rows(&c, &format!("SELECT * FROM (
         SELECT 'i:'||i.id src, v.no doc, v.date, {mach}, i.name, i.origin, i.unit, i.qty - {ret}'i:'||i.id) qty, i.price
           FROM invoice_items i JOIN invoices v ON v.id=i.invoice_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id

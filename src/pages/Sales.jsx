@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, ReceiptText, Printer, Trash2, ArrowLeftRight, UserRound, Truck, Undo2, FileDown } from 'lucide-react';
 import { PickDoc, ReturnEditor, SRC } from '../components/Returns.jsx';
-import { Page, SearchBox, Modal, Field, Input, Empty, Tabs, useLoad, useUI } from '../components/ui.jsx';
+import { Page, SearchBox, Modal, Field, Input, Empty, Tabs, useLoad, useUI, phonesText } from '../components/ui.jsx';
 import Items from '../components/Items.jsx';
 import Catalog from '../components/Catalog.jsx';
 import { PickCustomer, PickMachine } from './Jobs.jsx';
@@ -16,7 +16,7 @@ const plusDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); retu
 /** بيانات الطباعة؛ عروض الأسعار تُختم «للعرض فقط» مع تاريخ انتهاء العرض */
 function docOf(v, items) {
   return {
-    title: v.kind === 'quote' ? 'عرض أسعار — للعرض فقط' : KIND[v.kind], no: v.no, date: dmy(v.date), iso: v.date, notes: v.notes, customer: v.customer || 'زبون نقدي', address: v.address,
+    title: v.kind === 'quote' ? 'عرض أسعار — للعرض فقط' : KIND[v.kind], no: v.no, date: dmy(v.date), iso: v.date, notes: v.notes, customer: v.customer || 'زبون نقدي', address: v.address, phone: phonesText(v.phone),
     machine: machineLine({ type_name: v.type_name, name: v.machine, code: v.machine_code, serial: v.machine_serial }),
     items, discount: v.discount, paid: v.kind === 'sale' ? v.paid : 0, quote: v.kind === 'quote', valid: v.kind === 'quote' && v.valid_until ? dmy(v.valid_until) : null,
   };
@@ -155,7 +155,7 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert, onReturn }) {
     call('invoice_delete', { id: v.id }).then(() => { say('تم الحذف'); onSaved(); }).catch((e) => say(e, true));
   };
   const print = (pdf) => printInvoice(settings, {
-    ...docOf({ ...v, customer: cust?.name || v.customer, address: cust?.address || v.address, machine: mach?.name, type_name: mach?.type_name, machine_code: mach?.code, machine_serial: mach?.serial }, items),
+    ...docOf({ ...v, customer: cust?.name || v.customer, address: cust?.address || v.address, phone: cust?.phone || v.phone, machine: mach?.name, type_name: mach?.type_name, machine_code: mach?.code, machine_serial: mach?.serial }, items),
   }, { pdf: pdf === true, onNotes: (n) => call('doc_notes', { kind: 'sale', id: v.id, notes: n }).then(() => setV((o) => ({ ...o, notes: n }))) }).catch((e) => say(e, true));
   const profit = items.reduce((a, x) => a + x.qty * (x.price - (x.cost || 0)), 0) - (+v.discount || 0);
 

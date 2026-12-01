@@ -90,7 +90,7 @@ export async function printInvoice(settings, data, { onNotes, ask = true, pdf = 
     pdf = r.pdf;
   }
   const d = activeDesign(settings);
-  await Promise.all([loadFont(d.font), warm(settings, d)]);
+  await Promise.all([loadFont(d.font), ...(d.els || []).filter((e) => e.st?.font).map((e) => loadFont(e.st.font)), warm(settings, d)]);
   const page = d.paper === 'A5' ? 'A5' : 'A4';
   return printDoc(<>
     <style>{`@page { size: ${page}; margin: 0; }`}</style>

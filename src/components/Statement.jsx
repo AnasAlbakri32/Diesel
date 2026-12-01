@@ -31,6 +31,8 @@ export function StatementSheet({ d, s = {}, st, print }) {
   const o = st.opts || {};
   const t = sums(data);
   const P = d.colors.primary, S = d.colors.secondary;
+  // تنسيق الكشف: الخط ونوعه وأحجامه وتباعد الأسطر
+  const font = o.font || d.font, fs = o.size ?? 14, ts = o.tsize ?? 12.5, hs = o.hsize ?? 16, lh = o.lh ?? 2, fw = o.bold === false ? 500 : 600;
   const free = layoutOf(d) === 'free';
   const v = { from: dmy(st.date_from), to: dmy(st.date_to), total: money(t.total), words: toWords(t.total), customer: st.customer || '' };
   const fill = (x) => (x || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
@@ -43,9 +45,9 @@ export function StatementSheet({ d, s = {}, st, print }) {
   let sec = 0;
 
   const head = (cols) => (
-    <thead><tr>{cols.map(([k, l, w], i) => <th key={k} style={{ ...headStyle(d, { key: k }, i), width: w, borderRadius: 0, margin: 0, fontSize: 12.5, padding: '5px 3px', border: '1.2px solid #333', verticalAlign: 'middle' }}>{l}</th>)}</tr></thead>
+    <thead><tr>{cols.map(([k, l, w], i) => <th key={k} style={{ ...headStyle(d, { key: k }, i), width: w, borderRadius: 0, margin: 0, fontSize: ts, padding: '5px 3px', border: '1.2px solid #333', verticalAlign: 'middle' }}>{l}</th>)}</tr></thead>
   );
-  const td = (x, extra) => <td style={{ border: '1px solid #555', padding: '4px 6px', fontSize: 12.5, fontWeight: 600, textAlign: 'center', ...extra }}>{x}</td>;
+  const td = (x, extra) => <td style={{ border: '1px solid #555', padding: '4px 6px', fontSize: ts, fontWeight: fw, textAlign: 'center', ...extra }}>{x}</td>;
   const totalRow = (n, label, amount) => (
     <tr><td colSpan={n - 1} style={{ border: '1.2px solid #333', padding: '5px 10px', fontWeight: 800, textAlign: 'left', background: `${P}12` }}>{label}</td>
       <td style={{ border: '1.2px solid #333', padding: '5px 6px', fontWeight: 800, textAlign: 'center', background: `${P}12` }}>{money(amount)}</td></tr>
@@ -58,7 +60,7 @@ export function StatementSheet({ d, s = {}, st, print }) {
       {showMach && <td style={tot} />}{showDoc && <td style={tot} />}</tr>
   );
   const title = (x) => (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 0 6px', fontSize: 15.5, fontWeight: 800, color: P }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 0 6px', fontSize: hs - 0.5, fontWeight: 800, color: P }}>
       <span style={{ width: 5, height: 20, background: S, borderRadius: 2 }} />{ORD[sec++]}: {x}
     </div>
   );
@@ -71,7 +73,7 @@ export function StatementSheet({ d, s = {}, st, print }) {
 
   const sp = print ? '12mm' : 0;
   return (
-    <div dir="rtl" className="stm-page" style={{ width: print ? '210mm' : PAGE.w, minHeight: print ? undefined : PAGE.h, background: '#fff', color: d.colors.ink, fontFamily: `"${d.font}", sans-serif`, fontSize: 14, position: 'relative' }}>
+    <div dir="rtl" className="stm-page" style={{ width: print ? '210mm' : PAGE.w, minHeight: print ? undefined : PAGE.h, background: '#fff', color: d.colors.ink, fontFamily: `"${font}", "${d.font}", sans-serif`, fontSize: fs, position: 'relative' }}>
       {d.page?.border && <div style={{ position: print ? 'fixed' : 'absolute', inset: 16, border: `2px solid ${P}`, borderRadius: 10, pointerEvents: 'none' }} />}
       {frames.map((e) => <div key={e.id} style={{ position: print ? 'fixed' : 'absolute', inset: e.x, border: `${e.st?.sw || 2}px ${e.frame === 'dashed' ? 'dashed' : e.frame === 'dotted' ? 'dotted' : e.frame === 'double' ? 'double' : 'solid'} ${e.st?.stroke || P}`,
         borderWidth: e.frame === 'double' ? Math.max(4, (e.st?.sw || 2) * 2.5) : undefined, borderRadius: e.st?.radius || 0, pointerEvents: 'none' }} />)}
@@ -84,7 +86,7 @@ export function StatementSheet({ d, s = {}, st, print }) {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginTop: 14 }}>
-            <div style={{ fontSize: 16, fontWeight: 800, lineHeight: 1.9 }}>
+            <div style={{ fontSize: hs, fontWeight: 800, lineHeight: 1.9 }}>
               <div>إلى / {fill(st.addressee) || st.customer}</div>
               {st.attn && <div style={{ fontSize: 14, fontWeight: 600 }}>{fill(st.attn)}</div>}
             </div>
@@ -94,10 +96,11 @@ export function StatementSheet({ d, s = {}, st, print }) {
             </div>
           </div>
 
-          <div style={{ textAlign: 'center', fontSize: 16.5, fontWeight: 800, margin: '14px 0 10px' }}>
+          <div style={{ textAlign: 'center', fontSize: hs + 0.5, fontWeight: 800, margin: '14px 0 10px' }}>
             م / <span style={{ borderBottom: `2px solid ${S}`, paddingBottom: 2 }}>{fill(st.subject)}</span>
           </div>
-          <div style={{ fontSize: 14.5, fontWeight: 600, lineHeight: 2, textAlign: 'justify', whiteSpace: 'pre-wrap' }}>{fill(st.intro)}</div>
+          {o.machines !== false && (data.machines || []).length > 0 && <Machines list={data.machines} P={P} ts={ts} fw={fw} />}
+          <div style={{ fontSize: fs + 0.5, fontWeight: fw, lineHeight: lh, textAlign: o.justify === false ? 'right' : 'justify', whiteSpace: 'pre-wrap' }}>{fill(st.intro)}</div>
 
           {data.parts.length > 0 && <>
             {title('الأدوات الاحتياطية')}
@@ -139,7 +142,7 @@ export function StatementSheet({ d, s = {}, st, print }) {
             <div style={{ padding: '7px 16px', fontWeight: 800, fontSize: 17, borderRight: `1.8px solid ${P}`, display: 'flex', alignItems: 'center' }}>{money(t.total)}</div>
           </div>
 
-          {st.outro && <div style={{ textAlign: 'center', fontSize: 15, fontWeight: 700, marginTop: 18 }}>{fill(st.outro)}</div>}
+          {st.outro && <div style={{ textAlign: 'center', fontSize: fs + 1, fontWeight: 700, marginTop: 18 }}>{fill(st.outro)}</div>}
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 22, breakInside: 'avoid' }}>
             <div style={{ position: 'relative', textAlign: 'center', minWidth: 230, lineHeight: 1.8, paddingTop: 30 }}>
@@ -158,6 +161,28 @@ export function StatementSheet({ d, s = {}, st, print }) {
           )}
           {d.footer?.note && <div style={{ marginTop: 14, paddingTop: 6, borderTop: `1px solid ${P}55`, fontSize: 11.5, color: '#666', textAlign: 'center' }}>{d.footer.note}</div>}
         </td></tr></tbody>
+      </table>
+    </div>
+  );
+}
+
+/** بيانات الآلية (أو الآليات) كاملة ضمن كليشة الكشف؛ تظهر الأعمدة التي فيها بيانات فقط */
+const MCOLS = [['type_name', 'نوع الآلية'], ['name', 'اسم الآلية'], ['code', 'رقم الآلية'], ['serial', 'رقم الشاصي'], ['brand', 'الشركة المصنعة'], ['model', 'الموديل'], ['year', 'سنة الصنع'], ['plate', 'رقم اللوحة']];
+
+function Machines({ list, P, ts, fw }) {
+  const cols = MCOLS.filter(([k]) => list.some((m) => m[k]));
+  if (!cols.length) return null;
+  const cell = { border: '1px solid #555', padding: '4px 6px', fontSize: ts, textAlign: 'center' };
+  return (
+    <div style={{ margin: '4px 0 12px', breakInside: 'avoid' }}>
+      <div style={{ fontWeight: 800, color: P, marginBottom: 4, fontSize: ts + 1 }}>{list.length > 1 ? 'بيانات الآليات' : 'بيانات الآلية'}</div>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead><tr>{list.length > 1 && <th style={{ ...cell, background: `${P}18`, fontWeight: 800, width: '5%' }}>ت</th>}
+          {cols.map(([k, l]) => <th key={k} style={{ ...cell, background: `${P}18`, fontWeight: 800 }}>{l}</th>)}</tr></thead>
+        <tbody>{list.map((m, i) => (
+          <tr key={i}>{list.length > 1 && <td style={{ ...cell, fontWeight: fw }}>{i + 1}</td>}
+            {cols.map(([k]) => <td key={k} style={{ ...cell, fontWeight: fw, direction: ['serial', 'plate', 'code', 'model'].includes(k) ? 'ltr' : undefined }}>{m[k] || '—'}</td>)}</tr>
+        ))}</tbody>
       </table>
     </div>
   );

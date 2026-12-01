@@ -6,7 +6,8 @@ import { InvoiceSheet, PRESETS, ART, COLS, SAMPLE, SECTIONS, newDesign, layoutOf
 import { FreeSheet, newEl, uid, TOKENS, PAGE, SHAPES, FRAMES, TEXT_SHAPES, MASKS, BULLETS, BLOCKS, BLOCK_H, block, ROW_H } from '../components/FreeSheet.jsx';
 import { CLOSE } from '../components/InvTable.jsx';
 import { readDesigns } from '../lib/designs.js';
-import { FONTS, loadFont } from '../lib/theme.js';
+import { loadFont } from '../lib/theme.js';
+import FontPick from '../components/FontPick.jsx';
 import { readImage } from '../lib/image.js';
 import { call } from '../lib/api.js';
 import { useData } from '../App.jsx';
@@ -31,7 +32,7 @@ export default function Designer() {
   const free = layoutOf(d) === 'free';
   const el = free && d.els?.find((e) => e.id === elSel);
 
-  useEffect(() => { loadFont(d.font); }, [d.font]);
+  useEffect(() => { loadFont(d.font); (d.els || []).forEach((e) => e.st?.font && loadFont(e.st.font)); }, [d]);
 
   // الحالة الأحدث دائماً عبر مرجع، حتى لا تعيد عمليات السحب الطويلة حالة قديمة عند الإفلات
   const stRef = useRef(st);
@@ -331,7 +332,7 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free, elSe
       </Field>}
       <Txt label="اسم النموذج" value={d.name} onChange={(v) => set('name', v)} />
       <div className="grid grid-cols-2 gap-3">
-        <Field label="الخط"><select className="ctl" value={d.font} onChange={(e) => set('font', e.target.value)}>{FONTS.map((f) => <option key={f}>{f}</option>)}</select></Field>
+        <Field label="الخط"><FontPick value={d.font} onChange={(v) => set('font', v)} /></Field>
         <Field label="حجم الورقة"><select className="ctl" value={d.paper} onChange={(e) => set('paper', e.target.value)}><option>A4</option><option>A5</option></select></Field>
       </div>
       <span className="lbl !mb-0 mt-1">الألوان</span>
@@ -379,7 +380,8 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free, elSe
       <Txt label="عبارة الاحترام" value={d.meta.respected} onChange={(v) => set('meta.respected', v)} />
       <Color label="لون رقم الفاتورة" value={d.colors.number} onChange={(v) => set('colors.number', v)} />
       <Tog label="إظهار نوع المستند (فاتورة بيع / أمر صيانة)" value={d.meta.title} onChange={(v) => set('meta.title', v)} />
-      <Tog label="إظهار العنوان" value={d.meta.address} onChange={(v) => set('meta.address', v)} />
+      <Tog label="إظهار عنوان الزبون (إن وُجد)" value={d.meta.address} onChange={(v) => set('meta.address', v)} />
+      <Tog label="إظهار هاتف الزبون (إن وُجد)" value={d.meta.phone !== false} onChange={(v) => set('meta.phone', v)} />
       <Tog label="إظهار اسم الآلية ونوعها" value={d.meta.machine} onChange={(v) => set('meta.machine', v)} />
     </div>
   );
@@ -587,7 +589,7 @@ function ElementInspector({ el, d, up, onDel, onDup, onLayer, onBack, onTable, o
         </select>
         {pick('شكل النص', 'shape', TEXT_SHAPES, 'none')}
         {st.shape === 'box' && <Txt label="عنوان الصندوق" value={st.title} onChange={S('title')} />}
-        <Field label="الخط"><select className="ctl" value={st.font || ''} onChange={(e) => S('font')(e.target.value)}><option value="">خط النموذج</option>{FONTS.map((f) => <option key={f}>{f}</option>)}</select></Field>
+        <Field label="الخط"><FontPick value={st.font} empty="خط النموذج" onChange={S('font')} /></Field>
         <Range label="حجم الخط" value={st.size || 15} min={8} max={90} onChange={S('size')} />
         {seg('weight', [[400, 'رفيع'], [600, 'عادي'], [700, 'عريض'], [800, 'أعرض']], 600)}
         {seg('align', [['right', 'يمين'], ['center', 'وسط'], ['left', 'يسار']])}

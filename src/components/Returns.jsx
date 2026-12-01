@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Undo2, Printer, Trash2, Search, Wrench, ReceiptText, UserRound, Truck, FileDown } from 'lucide-react';
-import { Modal, Field, Input, Empty, useLoad, useUI } from './ui.jsx';
+import { Modal, Field, Input, Empty, useLoad, useUI, phonesText } from './ui.jsx';
 import { WarrantyTag } from './Warranty.jsx';
 import { printInvoice } from './Print.jsx';
 import { call } from '../lib/api.js';
@@ -14,7 +14,7 @@ export const retTitle = (k) => (k === 'job' ? 'راجع صيانة' : 'راجع 
 export function retDoc(r, doc, items) {
   const head = [`راجع من ${SRC[r.ref_kind]} رقم ${doc?.no || r.ref_no || ''}`, r.reason && `سبب الإرجاع: ${r.reason}`].filter(Boolean).join(' — ');
   return {
-    title: retTitle(r.ref_kind), no: r.no, date: dmy(r.date), iso: r.date, customer: doc?.customer || r.customer || 'زبون نقدي', address: doc?.address,
+    title: retTitle(r.ref_kind), no: r.no, date: dmy(r.date), iso: r.date, customer: doc?.customer || r.customer || 'زبون نقدي', address: doc?.address, phone: phonesText(doc?.phone),
     machine: machineLine({ type_name: doc?.type_name, name: doc?.machine, code: doc?.machine_code, serial: doc?.machine_serial }),
     items: items.filter((x) => +x.qty > 0).map((x) => ({ ...x, qty: +x.qty, price: +x.price })), paid: r.paid, notes: r.notes, ret: head,
   };

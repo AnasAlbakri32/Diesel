@@ -1,3 +1,4 @@
+import { ALL_FONTS, loadFontFace, loadAllFonts } from './fonts.js';
 // تحميل خطوط الهوية المختارة فقط عند الحاجة
 const fonts = {
   warm: () => Promise.all([
@@ -18,21 +19,10 @@ export const THEMES = [
   { id: 'dark', name: 'داكنة', note: 'فحمي هادئ للعمل الليلي', swatch: ['#121212', '#1E1E1E', '#D4A373', '#38BDF8'], accents: ['ذهبي رملي', 'سماوي'] },
 ];
 
-// خطوط الواجهة المتاحة للتخصيص (تُحمَّل عند اختيارها فقط) وخطوط ويندوز الجاهزة
-const uiFonts = {
-  'IBM Plex Sans Arabic': () => [import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css')],
-  'Readex Pro': () => [import('@fontsource/readex-pro/arabic-400.css'), import('@fontsource/readex-pro/arabic-600.css'), import('@fontsource/readex-pro/latin-400.css')],
-  Cairo: () => [import('@fontsource/cairo/arabic-400.css'), import('@fontsource/cairo/arabic-600.css'), import('@fontsource/cairo/arabic-700.css'), import('@fontsource/cairo/latin-400.css')],
-  Tajawal: () => [import('@fontsource/tajawal/400.css'), import('@fontsource/tajawal/500.css'), import('@fontsource/tajawal/700.css')],
-  Almarai: () => [import('@fontsource/almarai/arabic-400.css'), import('@fontsource/almarai/arabic-700.css'), import('@fontsource/almarai/400.css')],
-  'Noto Kufi Arabic': () => [import('@fontsource/noto-kufi-arabic/arabic-400.css'), import('@fontsource/noto-kufi-arabic/arabic-600.css'), import('@fontsource/noto-kufi-arabic/arabic-700.css')],
-  Changa: () => [import('@fontsource/changa/arabic-400.css'), import('@fontsource/changa/arabic-600.css'), import('@fontsource/changa/400.css')],
-  'El Messiri': () => [import('@fontsource/el-messiri/arabic-400.css'), import('@fontsource/el-messiri/arabic-600.css'), import('@fontsource/el-messiri/arabic-700.css')],
-  Amiri: () => [import('@fontsource/amiri/arabic-400.css'), import('@fontsource/amiri/arabic-700.css'), import('@fontsource/amiri/400.css')],
-};
-export const UI_FONTS = [...Object.keys(uiFonts), 'Segoe UI', 'Tahoma', 'Arial', 'Sakkal Majalla', 'Traditional Arabic'];
-export const loadUiFonts = () => Promise.all(Object.keys(uiFonts).map((f) => loadUi(f)));
-const loadUi = (f) => (uiFonts[f] ? Promise.all(uiFonts[f]()).catch(() => {}) : Promise.resolve());
+// خطوط الواجهة والفواتير من سجل واحد يضم خطوط Google المضمّنة وخطوط ويندوز
+export const UI_FONTS = ALL_FONTS.map(([f]) => f);
+export const loadUiFonts = loadAllFonts;
+const loadUi = loadFontFace;
 
 // أسماء المتغيرات القابلة للتخصيص
 export const COLOR_VARS = [
@@ -92,12 +82,6 @@ export function savedTheme() {
   try { return JSON.parse(localStorage.getItem('theme')) || {}; } catch { return {}; }
 }
 
-// خطوط نماذج الفواتير تُحمَّل عند الطباعة أو التصميم فقط
-const designFonts = {
-  Cairo: () => Promise.all([import('@fontsource/cairo/arabic-600.css'), import('@fontsource/cairo/arabic-700.css'), import('@fontsource/cairo/arabic-800.css'), import('@fontsource/cairo/latin-700.css')]),
-  Tajawal: () => Promise.all([import('@fontsource/tajawal/500.css'), import('@fontsource/tajawal/700.css'), import('@fontsource/tajawal/800.css')]),
-  'IBM Plex Sans Arabic': () => Promise.all([import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css')]),
-  'Readex Pro': () => Promise.all([import('@fontsource/readex-pro/arabic-500.css'), import('@fontsource/readex-pro/arabic-600.css'), import('@fontsource/readex-pro/arabic-700.css')]),
-};
-export const FONTS = Object.keys(designFonts);
-export const loadFont = (f) => (designFonts[f] ? designFonts[f]().then(() => document.fonts.ready).catch(() => {}) : Promise.resolve());
+// خطوط نماذج الفواتير والكشوفات تُحمَّل عند الطباعة أو التصميم فقط
+export const FONTS = UI_FONTS;
+export const loadFont = (f) => loadFontFace(f).then(() => document.fonts.ready).catch(() => {});

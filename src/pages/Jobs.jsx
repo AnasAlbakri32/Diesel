@@ -96,7 +96,7 @@ export function PickCustomer({ onPick, cash }) {
   );
 }
 
-export function PickMachine({ customer, onPick, onBack, optional }) {
+export function PickMachine({ customer, onPick, onBack, optional, optTitle = 'بدون آلية', optNote = 'فاتورة غير مرتبطة بآلية محددة' }) {
   const [list, reload] = useLoad(() => call('machines_list', { f: { customer_id: customer.id } }), [customer.id]);
   const [add, setAdd] = useState(false);
   if (!list) return null;
@@ -111,7 +111,7 @@ export function PickMachine({ customer, onPick, onBack, optional }) {
       <div className="grid grid-cols-3 gap-3">
         {optional && (
           <button onClick={() => onPick({ id: null, name: '' })} className="box !shadow-none p-3 text-right flex flex-col items-center justify-center gap-2 min-h-44 border-dashed transition hover:!border-accent hover:!bg-soft">
-            <Truck size={26} className="text-muted" /><span className="font-semibold">بدون آلية</span><span className="text-[12.5px] text-muted">فاتورة غير مرتبطة بآلية محددة</span>
+            <Truck size={26} className="text-muted" /><span className="font-semibold">{optTitle}</span><span className="text-[12.5px] text-muted">{optNote}</span>
           </button>
         )}
         {list.map((m) => (
@@ -185,7 +185,7 @@ function JobEditor({ init, onClose, onSaved }) {
     setLabor(blank >= 0 ? labor.map((l, n) => (n === blank ? row : l)) : [...labor, row]);
   };
   const drop = (e) => { e.preventDefault(); setOver(false); try { addWork(JSON.parse(e.dataTransfer.getData('text/work'))); } catch {} };
-  const docData = (x) => ({ title: 'أمر صيانة', no: x.no, date: dmy(x.date_in), iso: x.date_in, customer: x.customer, address: x.address, machine: x.machine,
+  const docData = (x) => ({ title: 'أمر صيانة', no: x.no, date: dmy(x.date_in), iso: x.date_in, customer: x.customer, address: x.address, phone: phonesText(x.phone), machine: x.machine,
     items: x.parts, labor: x.labor, discount: x.discount, paid: x.paid, notes: x.notes });
 
   const save = (andPrint) => {
@@ -206,7 +206,7 @@ function JobEditor({ init, onClose, onSaved }) {
     if (!(await confirm(`حذف أمر الصيانة ${j.no}؟`))) return;
     call('job_delete', { id: j.id }).then(() => { say('حُذف أمر الصيانة'); onSaved(); }).catch((e) => say(e, true));
   };
-  const print = (pdf) => printInvoice(settings, docData({ ...j, customer: cust?.name, address: cust?.address, parts, labor,
+  const print = (pdf) => printInvoice(settings, docData({ ...j, customer: cust?.name, address: cust?.address, phone: cust?.phone, parts, labor,
     machine: mach && machineLine(mach) }),
   { pdf: pdf === true, onNotes: (n) => call('doc_notes', { kind: 'job', id: j.id, notes: n }).then(() => setJ((o) => ({ ...o, notes: n }))) }).catch((e) => say(e, true));
   // أجور العمل ربح صافٍ

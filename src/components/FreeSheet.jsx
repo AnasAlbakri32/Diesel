@@ -11,7 +11,7 @@ const GRID = 4;
 /** الحقول التي تُملأ تلقائياً من بيانات الورشة والفاتورة */
 export const TOKENS = {
   company: 'اسم الورشة', phones: 'أرقام الهاتف', address: 'عنوان الورشة', manager: 'المدير المفوض', tax_no: 'الرقم الضريبي',
-  title: 'نوع المستند', no: 'رقم الفاتورة', date: 'التاريخ', customer: 'الزبون / المالك', customer_address: 'عنوان الزبون', machine: 'الآلية',
+  title: 'نوع المستند', no: 'رقم الفاتورة', date: 'التاريخ', customer: 'الزبون / المالك', customer_address: 'عنوان الزبون', customer_phone: 'هاتف الزبون', machine: 'الآلية',
   total: 'المجموع', total_words: 'المجموع كتابةً', discount: 'الخصم', paid: 'المدفوع', remaining: 'المتبقي', items_count: 'عدد الفقرات',
   valid_until: 'تاريخ انتهاء العرض', page_info: 'رقم الصفحة', note: 'ملاحظة المطبوعات', notes: 'ملاحظات الفاتورة', warranty: 'بيان الضمان',
 };
@@ -19,7 +19,7 @@ export const TOKENS = {
 function values(s, doc) {
   return {
     company: s.company || '', phones: s.phone || '', address: s.address || '', manager: s.manager || '', tax_no: s.tax_no || '',
-    title: doc.title || '', no: doc.no || '', date: doc.date || '', customer: doc.customer || '', customer_address: doc.address || '', machine: doc.machine || '',
+    title: doc.title || '', no: doc.no || '', date: doc.date || '', customer: doc.customer || '', customer_address: doc.address || '', customer_phone: doc.phone || '', machine: doc.machine || '',
     total: money(doc.total), total_words: toWords(doc.total), discount: doc.discount ? money(doc.discount) : '', paid: doc.paid ? money(doc.paid) : '',
     remaining: doc.paid ? money(doc.total - doc.paid) : '', items_count: String((doc.from || 0) + doc.rows.length), valid_until: doc.valid || '',
     page_info: doc.pages > 1 ? `الصفحة ${doc.page} من ${doc.pages}` : '', note: s.print_note || '',
@@ -417,7 +417,7 @@ export function block(k, y, c) {
 export const BLOCK_H = { head_band: 220, head_center: 210, head_split: 196, meta: 132, meta_box: 130, items: 610, terms: 112, signs: 74, foot_band: 46, frame: 0 };
 
 // الحقول الخاصة بالفاتورة نفسها: عناصرها لا تدخل في ترويسة الخطابات والكشوفات
-const DOC_TOKENS = /\{(no|date|title|customer|customer_address|machine|total|total_words|discount|paid|remaining|items_count|valid_until|page_info|notes|warranty)\}/;
+const DOC_TOKENS = /\{(no|date|title|customer|customer_address|customer_phone|machine|total|total_words|discount|paid|remaining|items_count|valid_until|page_info|notes|warranty)\}/;
 
 /** ترويسة التصميم الحر لاستخدامها في الكشوفات: العناصر الواقعة فوق الجدول عدا حقول الفاتورة */
 export function FreeHeader({ d, s = {} }) {
