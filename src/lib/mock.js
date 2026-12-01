@@ -47,7 +47,15 @@ const report = {
 
 const workshopsL = [{ id: 1, name: 'ورشة البكري لصيانة الآليات الثقيلة', phone: '07800000000\n07701112233', address: 'الكوت - الحي الصناعي', manager: 'أنس', jobs: 6, invoices: 21, workers: 3 },
   { id: 2, name: 'ورشة البكري — فرع الموصل', phone: '07511112222', address: 'الموصل - صناعة الأيسر - شارع 60', jobs: 2, invoices: 5, workers: 1 }];
+const usersL = [{ id: 1, name: 'أنس', username: 'admin', role: 'admin', color: '#D97757', active: 1, workshops: '*', last_login: '2026-12-01 20:10' },
+  { id: 2, name: 'محمد عثمان', username: 'mohammed', role: 'accountant', color: '#0E7490', active: 1, workshops: '*', perms: '{"jobs":2,"sales":3,"reports":3,"profit":1}' },
+  { id: 3, name: 'مصطفى خالد', username: 'mustafa', role: 'technician', color: '#3D5A45', active: 1, workshops: '[1]', perms: '{"jobs":2,"machines":2,"parts":1}' }];
 const api = {
+  auth_state: () => ({ needs_setup: false, users: usersL }),
+  login: ({ username }) => usersL.find((u) => u.username === username),
+  auth_setup: () => usersL[0],
+  users_list: () => usersL,
+  expenses_list: () => ({ rows: [{ id: 1, date: '2026-12-01', category: 'كهرباء', description: 'اشتراك المولدة', amount: 150000 }, { id: 2, date: '2026-11-28', category: 'إيجار', description: 'إيجار المحل', amount: 500000 }, { id: 3, date: '2026-11-25', category: 'وقود', amount: 60000 }], categories: [] }),
   workshop_use: ({ id }) => id || 1,
   workshops_list: () => workshopsL,
   lookup_list: ({ table }) => (table === 'machine_types' ? types : cats),
@@ -57,12 +65,13 @@ const api = {
   parts_list: () => parts,
   jobs_list: ({ f }) => jobs.filter((j) => !f.status || j.status === f.status),
   invoices_list: () => [{ id: 1, no: 'INV-0021', date: '2026-11-22', customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H', items: 1, total: 480000, paid: 480000 }, { id: 2, no: 'INV-0019', date: '2026-11-18', customer: 'مديرية بلدية الكوت', machine: 'حفارة كوماتسو PC200', items: 1, total: 95000, paid: 0 }],
-  dashboard: () => ({ machines: 4, parts: 7, stock_value: 4620000, low: 2, month_count: 3, month_profit: 1650000, month_wages: 1265000, month_sales: 1200000, month_jobs: 980000, month_labor: 410000, trend,
+  dashboard: () => ({ machines: 4, parts: 7, stock_value: 4620000, low: 2, month_count: 3, month_profit: 1650000, month_wages: 1265000, month_expenses: 710000, month_sales: 1200000, month_jobs: 980000, month_labor: 410000, trend,
     due: machines.slice(0, 2), recent: jobs, low_list: parts.filter((p) => p.qty <= p.min_qty) }),
   job_get: () => ({ job: { ...jobs[0], machine_id: 2, customer_id: 2, discount: 0, diagnosis: 'تلف في سيلات مضخة الهيدروليك وانسداد فلتر الراجع' },
     parts: [{ part_id: 3, code: '207-60-71182', name: 'فلتر هيدروليك راجع', qty: 1, price: 60000 }, { part_id: 7, code: 'HYD-OIL-46', name: 'زيت هيدروليك 46 (برميل)', qty: 1, price: 480000 }],
     labor: [{ work: 'تبديل فلتر وتغيير زيت الهيدروليك', amount: 60000 }, { work: 'فحص ضغط المضخة', amount: 40000 }] }),
-  invoice_get: () => ({ invoice: { id: 1, no: 'INV-0021', kind: 'sale', date: '2026-11-22', customer_id: 2, machine_id: 2, discount: 0, paid: 0 },
+  invoice_get: () => (window.__quote ? { invoice: { id: 9, no: 'QUO-0004', kind: 'quote', date: '2026-12-01', valid_until: '2026-12-16', customer: 'مديرية بلدية الكوت', discount: 0, paid: 0 },
+    items: Array.from({ length: 40 }, (_, i) => ({ name: `مادة تجريبية رقم ${i + 1}`, origin: 'ياباني', unit: 'قطعة', qty: 1 + (i % 3), price: 10000 + i * 500 })) } : { invoice: { id: 1, no: 'INV-0021', kind: 'sale', customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H', type_name: 'شفل', date: '2026-11-22', customer_id: 2, machine_id: 2, discount: 0, paid: 0 },
     items: [{ name: 'زيت هيدروليك 46', origin: 'Shell - هولندا', unit: 'برميل', qty: 1, price: 480000 }, { name: 'فلتر ديزل', origin: 'CAT - أمريكي', unit: 'قطعة', qty: 2, price: 32000 }] }),
   machine_get: () => ({ machine: machines[0], fits: parts.slice(0, 4),
     jobs: jobs.slice(2).map((j) => ({ ...j, profit: 120000, diagnosis: 'تآكل في سيلات الجك', parts: [{ name: 'طقم سيلات جك ذراع', qty: 1, price: 95000, cost: 70000 }], labor: [{ work: 'فتح الجك وتبديل السيلات', amount: 100000 }] })),

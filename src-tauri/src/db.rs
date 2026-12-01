@@ -53,6 +53,11 @@ CREATE TABLE IF NOT EXISTS invoices(
 CREATE TABLE IF NOT EXISTS invoice_items(
   id INTEGER PRIMARY KEY, invoice_id INTEGER REFERENCES invoices(id) ON DELETE CASCADE,
   part_id INTEGER REFERENCES parts(id) ON DELETE SET NULL, code TEXT, name TEXT, qty REAL, price REAL);
+CREATE TABLE IF NOT EXISTS users(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, username TEXT NOT NULL UNIQUE COLLATE NOCASE, pass TEXT, salt TEXT,
+  role TEXT DEFAULT 'user', perms TEXT, workshops TEXT, color TEXT, active INTEGER DEFAULT 1, last_login TEXT);
+CREATE TABLE IF NOT EXISTS expenses(
+  id INTEGER PRIMARY KEY, workshop_id INTEGER, date TEXT, category TEXT, description TEXT, amount REAL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS workshops(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, address TEXT, manager TEXT, tax_no TEXT,
   logo TEXT, tax_id_front TEXT, tax_id_back TEXT, print_note TEXT, design_id TEXT);
@@ -75,7 +80,7 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
     // أعمدة أُضيفت بعد الإصدار الأول
     for (t, col, ty) in [("invoice_items", "origin", "TEXT"), ("invoice_items", "unit", "TEXT"), ("jobs", "customer_id", "INTEGER"),
         ("invoice_items", "cost", "REAL"), ("job_parts", "cost", "REAL"), ("machines", "image", "TEXT"), ("parts", "image", "TEXT"),
-        ("jobs", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "workshop_id", "INTEGER DEFAULT 1"), ("workers", "workshop_id", "INTEGER DEFAULT 1")] {
+        ("jobs", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "workshop_id", "INTEGER DEFAULT 1"), ("workers", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "valid_until", "TEXT")] {
         let has = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{t}') WHERE name='{col}'")).and_then(|mut s| s.exists([])).map_err(e)?;
         if !has { c.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {col} {ty}")).map_err(e)?; }
     }

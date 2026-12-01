@@ -76,6 +76,32 @@ fn spec(kind: &str, g: &str) -> R<(String, Vec<Col>, &'static str)> {
             vec![("date", "التاريخ", 't'), ("no", "المستند", 't'), ("src", "المصدر", 't'), ("customer", "الزبون / المالك", 't'), ("machine", "الآلية", 't'),
                  ("name", "التفاصيل", 't'), ("revenue", "الإيراد", 'm'), ("cost", "الشراء", 'm'), ("profit", "صافي الربح", 'm')],
             "تقرير الأرباح"),
+        "expenses" => {
+            let g = match g { "category" => "category", "month" => "substr(date,1,7)", "workshop" => "wsn", _ => "'الكل'" };
+            (format!("SELECT {g} grp, * FROM (
+                SELECT x.date, COALESCE(NULLIF(x.category,''),'متفرقة') category, x.description, x.amount, w.name wsn
+                  FROM expenses x LEFT JOIN workshops w ON w.id=x.workshop_id WHERE x.date BETWEEN ?1 AND ?2 AND (?3=0 OR x.workshop_id=?3)
+                UNION ALL SELECT e.date, 'أجور العمال', wk.name || COALESCE(' — '||NULLIF(e.notes,''),''), e.amount, w.name
+                  FROM worker_entries e JOIN workers wk ON wk.id=e.worker_id LEFT JOIN workshops w ON w.id=wk.workshop_id
+                  WHERE e.kind IN ('earn','bonus') AND e.date BETWEEN ?1 AND ?2 AND (?3=0 OR wk.workshop_id=?3)
+              ) ORDER BY grp, date"),
+             vec![("date", "التاريخ", 't'), ("category", "الصنف", 't'), ("description", "البيان", 't'), ("wsn", "الورشة", 't'), ("amount", "المبلغ", 'm')],
+             "تقرير المصاريف")
+        }
+        "net" => {
+            let g = match g { "month" => "substr(date,1,7)", "workshop" => "wsn", "source" => "src", _ => "'الكل'" };
+            (format!("SELECT {g} grp, *, revenue-cost-expense net FROM (
+                SELECT date, no, src, name, wsn, revenue, cost, 0 expense FROM ({})
+                UNION ALL SELECT x.date, '', 'مصاريف', COALESCE(NULLIF(x.category,''),'متفرقة')||COALESCE(' — '||NULLIF(x.description,''),''), w.name, 0, 0, x.amount
+                  FROM expenses x LEFT JOIN workshops w ON w.id=x.workshop_id WHERE x.date BETWEEN ?1 AND ?2 AND (?3=0 OR x.workshop_id=?3)
+                UNION ALL SELECT e.date, '', 'مصاريف', 'أجور العمال — '||wk.name, w.name, 0, 0, e.amount
+                  FROM worker_entries e JOIN workers wk ON wk.id=e.worker_id LEFT JOIN workshops w ON w.id=wk.workshop_id
+                  WHERE e.kind IN ('earn','bonus') AND e.date BETWEEN ?1 AND ?2 AND (?3=0 OR wk.workshop_id=?3)
+              ) ORDER BY grp, date", lines()),
+             vec![("date", "التاريخ", 't'), ("no", "المستند", 't'), ("src", "المصدر", 't'), ("name", "التفاصيل", 't'), ("wsn", "الورشة", 't'),
+                  ("revenue", "الإيراد", 'm'), ("cost", "الشراء", 'm'), ("expense", "المصاريف", 'm'), ("net", "صافي الربح", 'm')],
+             "صافي الربح بعد المصاريف")
+        }
         "maint_parts" => (format!("SELECT {grp} grp, j.date_in date, j.no, {MACHINE} machine, {MTYPE} mtype, {CUST} customer, i.code, i.name, {PCAT} cat, i.qty, i.price, i.qty*i.price amount
             FROM job_parts i JOIN jobs j ON j.id=i.job_id LEFT JOIN parts p ON p.id=i.part_id LEFT JOIN part_categories pc ON pc.id=p.category_id {JM}
             WHERE {jw} ORDER BY grp, j.date_in, j.id"),

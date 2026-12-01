@@ -72,7 +72,7 @@ export default function Items({ items, onChange, typeId, free }) {
             {!free && <th className="w-32">الرمز</th>}
             <th>{free ? 'اسم المادة' : 'القطعة'}</th>
             {free && <><th className="w-[13%]">المنشأ</th><th className="w-[10%]">الوحدة</th></>}
-            <th className={free ? 'w-[8%]' : 'w-24'}>الكمية</th>{free && <th className="w-[12%]" title="لا يظهر في الفاتورة المطبوعة">سعر الشراء</th>}<th className={free ? 'w-[12%]' : 'w-32'}>{free ? 'سعر البيع' : 'السعر'}</th>
+            <th className={free ? 'w-[8%]' : 'w-24'}>الكمية</th>{free && <th className="can-profit w-[12%]" title="لا يظهر في الفاتورة المطبوعة">سعر الشراء</th>}<th className={free ? 'w-[12%]' : 'w-32'}>{free ? 'سعر البيع' : 'السعر'}</th>
             <th className={free ? 'w-[13%]' : 'w-36'}>{free ? 'الإجمالي' : 'المبلغ'}</th><th className="w-10" />
           </tr></thead>
           <tbody>
@@ -86,14 +86,14 @@ export default function Items({ items, onChange, typeId, free }) {
                   <td><input className={cell} value={x.unit ?? ''} onChange={(e) => upd(i, 'unit', e.target.value)} /></td>
                 </>}
                 <td><input className={`${cell} num`} type="number" min="0" value={x.qty} onChange={(e) => upd(i, 'qty', +e.target.value)} /></td>
-                {free && <td><input className={`${cell} num !bg-card`} type="number" min="0" value={x.cost ?? 0} onChange={(e) => upd(i, 'cost', +e.target.value)} /></td>}
+                {free && <td className="can-profit"><input className={`${cell} num !bg-card`} type="number" min="0" value={x.cost ?? 0} onChange={(e) => upd(i, 'cost', +e.target.value)} /></td>}
                 <td><input className={`${cell} num`} type="number" min="0" value={x.price} onChange={(e) => upd(i, 'price', +e.target.value)} /></td>
                 <td className="num font-semibold">{money(x.qty * x.price)}</td>
-                <td><button className="btn btn-ghost btn-sm !px-1.5 text-bad" onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 size={15} /></button></td>
+                <td><button className="can-del btn btn-ghost btn-sm !px-1.5 text-bad" onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 size={15} /></button></td>
               </tr>
             ))}
           </tbody>
-          {items.length > 0 && <tfoot><tr><td colSpan={free ? 6 : 4} className="px-3 py-2 text-muted">المجموع</td><td className="px-3 num font-bold">{money(total)}</td><td /></tr></tfoot>}
+          {items.length > 0 && <tfoot><tr><td colSpan={free ? 5 : 4} className="px-3 py-2 text-muted">المجموع</td>{free && <td className="can-profit" />}<td className="px-3 num font-bold">{money(total)}</td><td /></tr></tfoot>}
         </table>
       </div>
     </div>

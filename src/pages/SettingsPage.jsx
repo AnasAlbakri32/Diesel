@@ -79,7 +79,7 @@ export default function SettingsPage() {
             </div>
           </div>
           <Field label="ملاحظة أسفل المطبوعات"><Area rows={2} value={s.print_note} onChange={set('print_note')} placeholder="مثال: البضاعة المباعة لا ترد بعد التركيب" /></Field>
-          <button className="btn btn-main self-start" onClick={saveInfo}>حفظ البيانات</button>
+          <button className="can-edit btn btn-main self-start" onClick={saveInfo}>حفظ البيانات</button>
         </section>
 
         <div className="flex flex-col gap-4">
@@ -123,8 +123,8 @@ export default function SettingsPage() {
             <h3 className="font-bold mb-1">النسخ الاحتياطي</h3>
             <p className="text-[13px] text-muted mb-4">احفظ نسخة من قاعدة البيانات على قرص خارجي بشكل دوري.</p>
             <div className="flex gap-2">
-              <button className="btn btn-main" onClick={backup}><DatabaseBackup size={17} />حفظ نسخة احتياطية</button>
-              <button className="btn" onClick={restore}><Upload size={17} />استرجاع نسخة</button>
+              <button className="can-edit btn btn-main" onClick={backup}><DatabaseBackup size={17} />حفظ نسخة احتياطية</button>
+              <button className="can-edit btn" onClick={restore}><Upload size={17} />استرجاع نسخة</button>
             </div>
             {path && <p className="text-[12px] text-muted mt-4 selectable" dir="ltr">{path}</p>}
           </section>

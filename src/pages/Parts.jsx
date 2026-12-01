@@ -22,7 +22,7 @@ export default function Parts() {
 
   return (
     <Page title="قطع الغيار" sub="الأصناف والأرصدة وأسعار الكلفة والبيع، مع الآليات التي تناسبها كل قطعة"
-      actions={<button className="btn btn-main" onClick={() => setEdit({ unit: 'قطعة' })}><Plus size={17} />قطعة جديدة</button>}>
+      actions={<button className="can-edit btn btn-main" onClick={() => setEdit({ unit: 'قطعة' })}><Plus size={17} />قطعة جديدة</button>}>
       <div className="flex gap-3 items-center">
         <SearchBox value={f.q} onChange={(q) => setF({ ...f, q })} placeholder="الاسم، الرمز، المنشأ" />
         <div className="w-48"><Select items={cats} empty="كل الأصناف" value={f.category_id} onChange={(e) => setF({ ...f, category_id: e.target.value })} /></div>
@@ -51,8 +51,8 @@ export default function Parts() {
                   <td className="text-muted">{p.location}</td>
                   <td className="text-left whitespace-nowrap">
                     <button className="btn btn-ghost btn-sm" title="سجل الأسعار" onClick={() => setHist(p)}><History size={15} /></button>
-                    <button className="btn btn-ghost btn-sm" title="تعديل" onClick={() => setEdit(p)}><Pencil size={15} /></button>
-                    <button className="btn btn-ghost btn-sm text-bad" title="حذف" onClick={() => del(p)}><Trash2 size={15} /></button>
+                    <button className="can-edit btn btn-ghost btn-sm" title="تعديل" onClick={() => setEdit(p)}><Pencil size={15} /></button>
+                    <button className="can-del btn btn-ghost btn-sm text-bad" title="حذف" onClick={() => del(p)}><Trash2 size={15} /></button>
                   </td>
                 </tr>
               ))}
@@ -83,7 +83,7 @@ function PartForm({ item, onClose, onSaved }) {
   };
   return (
     <Modal title={item.id ? 'تعديل قطعة غيار' : 'إضافة قطعة غيار'} onClose={onClose} wide
-      footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
+      footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
       <div className="grid grid-cols-4 gap-4">
         <label className="row-span-2 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent relative min-h-36">
           {p.image ? <img src={p.image} alt="" className="w-full h-full object-cover absolute inset-0" /> : <span className="flex flex-col items-center gap-1 text-muted text-[13px]"><ImagePlus size={22} />صورة المادة</span>}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileSpreadsheet, Printer, ReceiptText, Wrench, Cog, HardHat, Tags, TrendingUp, Users, ShoppingCart, ListTree, Rows3 } from 'lucide-react';
+import { FileSpreadsheet, Printer, ReceiptText, Wrench, Cog, HardHat, Tags, TrendingUp, Users, ShoppingCart, ListTree, Rows3, Wallet, Scale } from 'lucide-react';
 import { Page, Field, Input, Empty, Tabs, useUI } from '../components/ui.jsx';
 import { printDoc, Doc } from '../components/Print.jsx';
 import { call, pickSave } from '../lib/api.js';
@@ -7,12 +7,14 @@ import { money, qty, dmy, today } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
 const G = { month: 'حسب الشهر', machine: 'حسب الآلية', machine_type: 'حسب نوع الآلية', customer: 'حسب الزبون', part: 'حسب المادة', part_category: 'حسب صنف المادة',
-  source: 'حسب المصدر', worker: 'حسب العامل', workshop: 'حسب الورشة', none: 'بدون تجميع' };
+  source: 'حسب المصدر', worker: 'حسب العامل', workshop: 'حسب الورشة', category: 'حسب الصنف', none: 'بدون تجميع' };
 const MONEY_GROUPS = ['month', 'customer', 'machine', 'machine_type', 'part', 'part_category', 'workshop', 'none'];
 const KINDS = [
   { id: 'sales', label: 'المبيعات', icon: ReceiptText, groups: MONEY_GROUPS, note: 'كل مادة بيعت مع سعر بيعها وشرائها وربحها' },
-  { id: 'purchases', label: 'المشتريات', icon: ShoppingCart, groups: ['month', 'part', 'part_category', 'source', 'customer', 'machine', 'workshop', 'none'], note: 'كلفة شراء المواد المصروفة في البيع والصيانة' },
-  { id: 'profit', label: 'الأرباح', icon: TrendingUp, groups: ['month', 'source', 'customer', 'machine', 'machine_type', 'part_category', 'workshop', 'none'], note: 'الإيراد والشراء وصافي الربح لكل سطر بيع وصيانة' },
+  { id: 'purchases', label: 'المشتريات', icon: ShoppingCart, groups: ['month', 'part', 'part_category', 'source', 'customer', 'machine', 'workshop', 'none'], note: 'كلفة شراء المواد المصروفة في البيع والصيانة', profit: 1 },
+  { id: 'profit', label: 'الأرباح', icon: TrendingUp, groups: ['month', 'source', 'customer', 'machine', 'machine_type', 'part_category', 'workshop', 'none'], note: 'الإيراد والشراء وصافي الربح لكل سطر بيع وصيانة', profit: 1 },
+  { id: 'expenses', label: 'المصاريف', icon: Wallet, groups: ['category', 'month', 'workshop', 'none'], note: 'مصاريف الورشة وأجور العمال' },
+  { id: 'net', label: 'الصافي', icon: Scale, groups: ['month', 'source', 'workshop', 'none'], note: 'الإيراد ناقص الشراء والمصاريف والأجور', profit: 1 },
   { id: 'jobs', label: 'قائمة الصيانة', icon: Wrench, groups: ['machine', 'machine_type', 'customer', 'month', 'workshop', 'none'] },
   { id: 'maint_parts', label: 'قطع الصيانة', icon: Cog, groups: ['machine', 'machine_type', 'part', 'part_category', 'month', 'none'] },
   { id: 'labor', label: 'أجور التصليح', icon: HardHat, groups: ['machine', 'machine_type', 'customer', 'month', 'none'] },
@@ -39,14 +41,17 @@ function summarize(r, groupLabel) {
 }
 
 export default function Reports() {
-  const { settings, workshops, ws } = useData();
+  const { settings, workshops, ws, can } = useData();
+  const kinds = KINDS.filter((x) => !x.profit || can('profit'));
   const { say } = useUI();
   const [f, setF] = useState({ kind: 'sales', group: 'month', from: PERIODS[0][1], to: PERIODS[0][2], all: false });
   const [view, setView] = useState('detail');
   const [raw, setR] = useState(null);
   const k = KINDS.find((x) => x.id === f.kind);
   const grouped = f.group !== 'none';
-  const r = raw && (view === 'summary' && grouped ? summarize(raw, G[f.group].replace('حسب ', '')) : raw);
+  // من لا يملك صلاحية الأرباح لا يرى أعمدة الشراء والربح
+  const visible = raw && (can('profit') ? raw : { ...raw, columns: raw.columns.filter((c) => !['cost', 'profit', 'unit_cost'].includes(c.key)) });
+  const r = visible && (view === 'summary' && grouped ? summarize(visible, G[f.group].replace('حسب ', '')) : visible);
   const scope = f.all ? 'كل الورش' : ws.name;
   const period = k.noDate ? `حتى ${dmy(today())}` : `من ${dmy(f.from)} إلى ${dmy(f.to)}`;
   const title = r && `${r.title}${grouped ? ' ' + G[f.group] : ''}${r.summary ? ' (ملخص)' : ''}`;
@@ -85,8 +90,12 @@ export default function Reports() {
         <button className="btn" onClick={print}><Printer size={17} />طباعة</button>
         <button className="btn btn-main" onClick={xlsx}><FileSpreadsheet size={17} />تصدير Excel</button>
       </>}>
-      <div className="grid grid-cols-8 gap-2">
-        {KINDS.map((x) => (
+      <div className="flex items-center gap-3">
+        <Tabs value={f.all ? 'all' : 'one'} onChange={(v) => pick({ all: v === 'all', group: v === 'one' && f.group === 'workshop' ? k.groups[0] : f.group })}
+          items={[['one', `الورشة الحالية: ${ws.name}`], ...(workshops.length > 1 ? [['all', `جميع الورش (${workshops.length})`]] : [])]} />
+      </div>
+      <div className="grid grid-cols-10 gap-2">
+        {kinds.map((x) => (
           <button key={x.id} onClick={() => pick({ kind: x.id, group: x.groups[0] })} title={x.note}
             className={`box !shadow-none px-3 py-3 flex flex-col items-start gap-1.5 text-right text-[13.5px] transition ${f.kind === x.id ? '!border-accent !bg-soft' : 'hover:!border-accent/50'}`}>
             <x.icon size={19} className={f.kind === x.id ? 'text-accent' : 'text-muted'} /><span className="font-semibold">{x.label}</span>
@@ -111,18 +120,14 @@ export default function Reports() {
             <Field label="من" className="w-40"><Input type="date" value={f.from} onChange={(e) => pick({ from: e.target.value })} /></Field>
             <Field label="إلى" className="w-40"><Input type="date" value={f.to} onChange={(e) => pick({ to: e.target.value })} /></Field>
           </>}
-          {workshops.length > 1 && (
-            <label className="flex items-center gap-2 text-[13.5px] cursor-pointer mb-2.5 mr-2">
-              <input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={f.all} onChange={(e) => pick({ all: e.target.checked, group: !e.target.checked && f.group === 'workshop' ? k.groups[0] : f.group })} />كل الورش
-            </label>
-          )}
           <button className="btn btn-main mr-auto" onClick={run}>عرض التقرير</button>
         </div>
       </div>
 
-      {raw && count > 0 && ['sales', 'profit', 'purchases'].includes(f.kind) && (
-        <div className="grid grid-cols-4 gap-3">
-          {[['الإيراد', tot.revenue], ['الشراء', tot.cost], ['صافي الربح', tot.profit], ['عدد السطور', count, 1]].filter(([, v]) => v !== undefined).map(([l, v, n]) => (
+      {raw && count > 0 && ['sales', 'profit', 'purchases', 'net', 'expenses'].includes(f.kind) && (
+        <div className="grid grid-cols-5 gap-3">
+          {[['الإيراد', tot.revenue], ['الشراء', can('profit') ? tot.cost : undefined], ['المصاريف', tot.expense ?? (f.kind === 'expenses' ? tot.amount : undefined)],
+            ['صافي الربح', can('profit') ? tot.net ?? tot.profit : undefined], ['عدد السطور', count, 1]].filter(([, v]) => v !== undefined).map(([l, v, n]) => (
             <div key={l} className="box !shadow-none px-4 py-2.5"><div className="lbl !mb-0">{l}</div>
               <div className={`num font-bold text-[18px] head ${l === 'صافي الربح' ? (v < 0 ? 'text-bad' : 'text-good') : ''}`}>{n ? v : money(v)}
                 {l === 'صافي الربح' && tot.revenue ? <span className="text-[12.5px] text-muted font-normal mr-2">{Math.round((v / tot.revenue) * 1000) / 10}%</span> : null}</div></div>

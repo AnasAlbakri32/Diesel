@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { InvoiceSheet, toDoc } from './Invoice.jsx';
+import { InvoicePages, toDoc } from './Invoice.jsx';
 import { activeDesign } from '../lib/designs.js';
 import { loadFont } from '../lib/theme.js';
 
@@ -23,7 +23,7 @@ export async function printInvoice(settings, data) {
   const page = d.paper === 'A5' ? 'A5' : 'A4';
   printDoc(<>
     <style>{`@page { size: ${page}; margin: 0; }`}</style>
-    <InvoiceSheet d={d} s={settings} doc={toDoc(data)} print />
+    <InvoicePages d={d} s={settings} doc={toDoc(data)} />
   </>);
 }
 

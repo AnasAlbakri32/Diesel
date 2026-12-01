@@ -1,6 +1,8 @@
 import { createContext, useContext } from 'react';
 import { money, qty as fq } from '../lib/fmt.js';
 import { toWords } from '../lib/words.js';
+import { InvTable, paginate } from './InvTable.jsx';
+import { FreeSheet, freeCap, freeDesign } from './FreeSheet.jsx';
 
 /* ---------- رسوم مدمجة للترويسة (بدون صور خارجية) ---------- */
 export const ART = { none: 'بدون', truck: 'شاحنة', excavator: 'حفارة', loader: 'شفل', engine: 'محرك' };
@@ -129,6 +131,7 @@ export const headsOf = (d) => d.heads || PRESETS[d.template]?.heads || HEADS[lay
 
 export function newDesign(tpl = 'band') {
   const p = PRESETS[tpl];
+  if (tpl === 'blank' || tpl === 'free') return freeDesign(tpl);
   return {
     id: Date.now().toString(36), name: p.name, template: tpl, layout: p.layout || tpl, heads: p.heads || HEADS[tpl], font: p.font, paper: 'A4',
     colors: { ...p.colors }, colColors: { ...(p.colColors || {}) },
@@ -136,7 +139,7 @@ export function newDesign(tpl = 'band') {
     header: { name: '', line1: 'لتصليح وتأهيل كافة أنواع الآليات', line2: 'والمعدات الديزل وبيع المواد الاحتياطية',
       services: (p.layout || tpl) === 'services' ? 'تعمير المكائن والكيرات - حدادة - وايرمان\nتورنة - لحيم - صيانة منظومات البريك للآليات' : '', address: '', phones: '', manager: '', logo: true, imgLeft: '', imgRight: '', ...p.header },
     meta: { prefix: 'No.', customer: 'حضرة السيد', respected: 'المحترم', address: true, machine: true, title: true },
-    table: { rows: 16, lined: true, numbered: tpl === 'frame' || p.columns.some((c) => c.key === 'idx') },
+    table: { rows: 16, lined: true, close: 'wave', closeText: true, closeColor: '#1F3B8F', numbered: tpl === 'frame' || p.columns.some((c) => c.key === 'idx') },
     total: { label: 'المجموع', words: true, wordsPrefix: '', wordsSuffix: 'لا غير' },
     footer: { note: 'الغلط والسهو مرجوع للطرفين', sign: 'التوقيع', stamp: '', taxIds: true },
     mark: { kind: 'logo', text: '', opacity: 0.07 },
@@ -382,7 +385,7 @@ function Header({ d, s }) {
 }
 
 /* ---------- رؤوس الأعمدة حسب النموذج ---------- */
-function headStyle(d, c, i) {
+export function headStyle(d, c, i) {
   const { primary: P, secondary: S } = d.colors;
   const own = d.colColors?.[c.key];
   const base = { padding: '6px 4px', fontWeight: 800, fontSize: 14, textAlign: 'center' };
@@ -401,36 +404,52 @@ function headStyle(d, c, i) {
 }
 
 /* ---------- الورقة الكاملة ---------- */
+/** ختم «للعرض فقط» على عروض الأسعار */
+export function QuoteStamp({ doc, style }) {
+  if (!doc.quote) return null;
+  return (
+    <div style={{ position: 'absolute', zIndex: 5, transform: 'rotate(-14deg)', border: '4px double #C62828', color: '#C62828', borderRadius: 12,
+      padding: '6px 22px', textAlign: 'center', fontWeight: 800, background: '#ffffffcc', pointerEvents: 'none', ...style }}>
+      <div style={{ fontSize: 26, lineHeight: 1.2 }}>للعرض فقط</div>
+      {doc.valid && <div style={{ fontSize: 13 }}>صالح لغاية {doc.valid}</div>}
+    </div>
+  );
+}
+
+/** خانة المجموع: في الصفحات الوسطى مجموع الصفحة، وفي الأخيرة المجموع الكلي كتابةً */
+export function TotalBox({ d, doc, amountW = 18, style }) {
+  const last = doc.last !== false;
+  const amount = last ? doc.total : doc.pageTotal;
+  return (
+    <div style={{ display: 'flex', border: '1.5px solid #333', borderRadius: 8, overflow: 'hidden', alignItems: 'stretch', ...style }}>
+      <div style={{ width: `${amountW}%`, borderLeft: '1.5px solid #333', padding: '6px 8px', fontWeight: 800, fontSize: 16, textAlign: 'center' }}>{money(amount)}</div>
+      <div style={{ flex: 1, padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 10, background: layoutOf(d) === 'pills' ? '#f6f4c8' : undefined }}>
+        <b style={{ color: d.colors.secondary }}>{last ? d.total.label : `مجموع الصفحة ${doc.page}`}</b>
+        {last ? d.total.words && <span style={{ fontWeight: 600 }}>{[d.total.wordsPrefix, toWords(doc.total), d.total.wordsSuffix].filter(Boolean).join(' ')}</span>
+          : <span style={{ fontWeight: 600, color: '#555' }}>يتبع في الصفحة {doc.page + 1}</span>}
+      </div>
+    </div>
+  );
+}
+
 export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, print }) {
   const cols = d.columns.filter((c) => c.on);
-  const lineColor = '#c9c4bb';
-  const hs = headsOf(d);
-  const gap = hs === 'pill' || hs === 'outline';
-  const border = gap || hs === 'solid' || hs === 'dark' ? '1.5px solid #333' : `1.5px solid ${lineColor}`;
-  const rows = [...doc.rows];
-  while (rows.length < (d.table.rows || 0)) rows.push(null);
-  const fmt = (c, r, i) => {
-    if (!r) return c.key === 'idx' && d.table.numbered ? i + 1 : '';
-    if (c.key === 'idx') return i + 1;
-    if (c.key === 'amount') return money(r.amount);
-    if (c.key === 'price') return r.price ? money(r.price) : '';
-    if (c.key === 'qty') return r.qty ? `${fq(r.qty)}${r.unit && !cols.some((x) => x.key === 'unit') && r.unit !== 'قطعة' ? ' ' + r.unit : ''}` : '';
-    return r[c.key] ?? '';
-  };
   const mark = d.mark.kind === 'logo' ? s.logo : null;
   // نصمم دائماً بمقاس A4 ونصغّر للـ A5 حتى تبقى النسب كما هي
   const zoom = d.paper === 'A5' ? 148 / 210 : 1;
+  const pg = doc.pages > 1;
 
   return (
     <SelCtx.Provider value={onSel ? { sel, onSel, move: onMove } : null}>
-      <div dir="rtl" onClick={() => onSel?.('page')}
-        style={{ width: print ? '210mm' : 794, minHeight: print ? '296mm' : 1123, background: '#fff', color: d.colors.ink, fontFamily: `"${d.font}", sans-serif`,
+      <div dir="rtl" onClick={() => onSel?.('page')} className="inv-page"
+        style={{ width: print ? '210mm' : 794, height: print ? '296mm' : undefined, minHeight: print ? undefined : 1123, background: '#fff', color: d.colors.ink, fontFamily: `"${d.font}", sans-serif`,
           padding: 34, boxSizing: 'border-box', position: 'relative', fontSize: 14, zoom, overflow: 'hidden' }}>
         {(mark || (d.mark.kind === 'text' && d.mark.text)) && (
           <Sel k="mark" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: onSel ? 'auto' : 'none', opacity: d.mark.opacity, zIndex: 0 }}>
             {mark ? <img src={mark} alt="" style={{ width: '62%' }} /> : <span style={{ fontSize: 110, fontWeight: 800, transform: 'rotate(-30deg)', color: d.colors.primary }}>{d.mark.text}</span>}
           </Sel>
         )}
+        <QuoteStamp doc={doc} style={{ bottom: 70, left: 60 }} />
         <div style={{ position: 'relative', zIndex: 1 }}>
           <Sel k="header"><Header d={d} s={s} /></Sel>
 
@@ -444,36 +463,24 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, print }) {
               <span style={{ flex: 1, borderBottom: '1px dotted #999' }}>{d.meta.customer}: <span style={{ fontWeight: 600 }}>{doc.customer}</span> <span style={{ fontWeight: 600, color: '#555' }}>{d.meta.respected}</span></span>
               {d.meta.address && <span style={{ width: '34%', borderBottom: '1px dotted #999' }}>العنوان: <span style={{ fontWeight: 600 }}>{doc.address}</span></span>}
             </div>
-            {d.meta.machine && doc.machine && <div style={{ marginTop: 5, fontWeight: 700 }}>الآلية: <span style={{ fontWeight: 600 }}>{doc.machine}</span></div>}
+            {(d.meta.machine && doc.machine || pg || doc.valid) && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 5, fontWeight: 700 }}>
+                <span>{d.meta.machine && doc.machine && <>الآلية: <span style={{ fontWeight: 600 }}>{doc.machine}</span></>}</span>
+                <span style={{ display: 'flex', gap: 16 }}>
+                  {doc.valid && <span style={{ color: '#C62828' }}>ينتهي العرض بتاريخ {doc.valid}</span>}
+                  {pg && <span>الصفحة {doc.page} من {doc.pages} — الفاتورة {doc.baseNo}</span>}
+                </span>
+              </div>
+            )}
           </Sel>
 
           <Sel k="table" style={{ marginTop: 10 }}>
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: gap ? '4px 0' : 0, tableLayout: 'fixed' }}>
-              <colgroup>{cols.map((c) => <col key={c.key} style={{ width: `${c.w || 15}%` }} />)}</colgroup>
-              <thead><tr>{cols.map((c, i) => (
-                <th key={c.key} style={{ padding: 0 }}><Sel k={`col:${c.key}`} style={headStyle(d, c, i)}>{c.label}</Sel></th>
-              ))}</tr></thead>
-              <tbody>{rows.map((r, i) => (
-                <tr key={i}>{cols.map((c, j) => (
-                  <td key={c.key} style={{
-                    borderRight: border, borderLeft: border, borderBottom: d.table.lined ? `1px dotted ${lineColor}` : 'none',
-                    borderTop: i === 0 ? border : undefined, ...(i === rows.length - 1 ? { borderBottom: border } : {}),
-                    padding: '5px 8px', height: 30, fontSize: 14, fontWeight: 600, textAlign: c.key === 'details' ? 'right' : 'center',
-                    color: c.key === 'idx' ? '#555' : undefined, whiteSpace: c.key === 'details' ? 'normal' : 'nowrap', overflow: 'hidden',
-                  }}>{fmt(c, r, i)}</td>
-                ))}</tr>
-              ))}</tbody>
-            </table>
+            <InvTable d={d} rows={doc.rows} from={doc.from || 0} cap={d.table.rows || 0}
+              head={{ style: headsOf(d), render: (c, i) => <Sel k={`col:${c.key}`} style={headStyle(d, c, i)}>{c.label}</Sel> }} />
           </Sel>
 
-          <Sel k="total" style={{ display: 'flex', marginTop: 6, border: '1.5px solid #333', borderRadius: 8, overflow: 'hidden', alignItems: 'stretch' }}>
-            <div style={{ width: `${cols.find((c) => c.key === 'amount')?.w || 18}%`, borderLeft: '1.5px solid #333', padding: '6px 8px', fontWeight: 800, fontSize: 16, textAlign: 'center' }}>{money(doc.total)}</div>
-            <div style={{ flex: 1, padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 10, background: layoutOf(d) === 'pills' ? '#f6f4c8' : undefined }}>
-              <b style={{ color: d.colors.secondary }}>{d.total.label}</b>
-              {d.total.words && <span style={{ fontWeight: 600 }}>{[d.total.wordsPrefix, toWords(doc.total), d.total.wordsSuffix].filter(Boolean).join(' ')}</span>}
-            </div>
-          </Sel>
-          {(doc.discount > 0 || doc.paid > 0) && (
+          <Sel k="total" style={{ marginTop: 6 }}><TotalBox d={d} doc={doc} amountW={cols.find((c) => c.key === 'amount')?.w || 18} /></Sel>
+          {doc.last !== false && (doc.discount > 0 || doc.paid > 0) && (
             <div style={{ display: 'flex', gap: 22, marginTop: 6, fontWeight: 700, fontSize: 13.5 }}>
               {doc.discount > 0 && <span>الخصم: {money(doc.discount)}</span>}
               {doc.paid > 0 && <span>المدفوع: {money(doc.paid)}</span>}
@@ -502,6 +509,17 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, print }) {
   );
 }
 
+/** الفاتورة كاملة للطباعة: صفحة أو عدة صفحات متسلسلة الأرقام */
+export function InvoicePages({ d, s, doc }) {
+  const free = layoutOf(d) === 'free';
+  const cap = free ? freeCap(d) : d.table.rows || 18;
+  return paginate(doc, cap).map((p, i, all) => (
+    <div key={i} style={{ breakAfter: i < all.length - 1 ? 'page' : 'auto' }}>
+      {free ? <FreeSheet d={d} s={s} doc={p} print /> : <InvoiceSheet d={d} s={s} doc={p} print />}
+    </div>
+  ));
+}
+
 /** بيانات تجريبية للمعاينة في شاشة التصميم */
 export const SAMPLE = {
   title: 'فاتورة بيع', no: '168', date: '2026/12/01', customer: 'مديرية بلدية الكوت', address: 'الكوت', machine: 'حفارة كوماتسو PC200 — رقم 125',
@@ -516,11 +534,11 @@ export const SAMPLE = {
 };
 
 /** يحوّل فاتورة أو أمر صيانة إلى بيانات النموذج */
-export function toDoc({ title, no, date, customer, address, machine, items = [], labor = [], discount = 0, paid = 0 }) {
+export function toDoc({ title, no, date, customer, address, machine, items = [], labor = [], discount = 0, paid = 0, quote, valid }) {
   const rows = [
     ...items.map((x) => ({ details: x.name, origin: x.origin, unit: x.unit, qty: x.qty, price: x.price, amount: x.qty * x.price })),
     ...labor.filter((l) => +l.amount).map((l) => ({ details: l.work || 'أجور عمل', amount: +l.amount })),
   ];
   const sum = rows.reduce((a, r) => a + r.amount, 0);
-  return { title, no, date, customer, address, machine, rows, discount: +discount || 0, paid: +paid || 0, total: sum - (+discount || 0) };
+  return { title, no, date, customer, address, machine, rows, discount: +discount || 0, paid: +paid || 0, total: sum - (+discount || 0), quote, valid };
 }

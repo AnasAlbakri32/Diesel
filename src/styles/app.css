@@ -117,3 +117,43 @@ input, textarea, .selectable { user-select: text; }
   body > *:not(#print) { display: none !important; }
   #print { display: block; }
 }
+
+/* تقييد الصلاحيات في الواجهة */
+body[data-edit="0"] .can-edit, body[data-del="0"] .can-del, body[data-profit="0"] .can-profit { display: none !important; }
+
+/* الشاشة الافتتاحية وشاشة الدخول */
+.gate-bg { background: radial-gradient(1200px 600px at 80% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 60%), var(--bg); }
+.gate-brand {
+  background:
+    linear-gradient(160deg, color-mix(in srgb, var(--accent) 92%, #000), color-mix(in srgb, var(--accent) 55%, #1c1917)),
+    var(--accent);
+}
+.gate-brand::before {
+  content: ''; position: absolute; inset: 0; opacity: .12;
+  background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px);
+  background-size: 34px 34px;
+}
+.engine-run .piston { animation: piston .9s ease-in-out infinite; }
+.engine-run .crank { animation: crank .9s linear infinite; }
+@keyframes piston { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(24px); } }
+@keyframes crank { to { transform: rotate(360deg); } }
+.splash-bar { width: 30%; animation: bar 1.7s cubic-bezier(.6,.1,.3,1) forwards; }
+@keyframes bar { to { width: 100%; } }
+.ignite {
+  width: 74px; height: 74px; border-radius: 999px; display: grid; place-items: center; flex-shrink: 0;
+  color: var(--accent-ink); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent) 60%, color-mix(in srgb, var(--accent) 70%, #000));
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent), 0 12px 28px -10px var(--accent);
+  transition: transform .12s, box-shadow .3s;
+}
+.ignite:hover { box-shadow: 0 0 0 10px color-mix(in srgb, var(--accent) 22%, transparent), 0 14px 30px -10px var(--accent); }
+.ignite:active, .ignite.on { transform: scale(.93) rotate(-20deg); }
+.ignite.on { animation: glow .5s ease-in-out infinite alternate; }
+.ignite:disabled { opacity: .45; }
+@keyframes glow { to { box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 40px var(--accent); } }
+.shake { animation: shake .35s; }
+@keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+
+/* المصمم الحر */
+.free-el:hover { outline-color: #D9775780 !important; }
+.free-handle { position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid #D97757; border-radius: 3px; z-index: 60; }
+@media print { .inv-page { box-shadow: none !important; } }

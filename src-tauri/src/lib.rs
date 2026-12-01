@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::sync::{atomic::{AtomicI64, Ordering}, Mutex};
 use tauri::{Manager, State};
 
-pub struct Db(Mutex<Connection>, std::path::PathBuf, AtomicI64);
+pub struct Db(Mutex<Connection>, std::path::PathBuf, AtomicI64, AtomicI64);
 type S<'a> = State<'a, Db>;
 
 fn lock<'a>(s: &'a S) -> std::sync::MutexGuard<'a, Connection> {
@@ -299,7 +299,7 @@ fn job_delete(s: S, id: i64) -> R<()> {
 
 #[tauri::command]
 fn invoices_list(s: S, f: Value) -> R<Vec<Value>> {
-    rows(&lock(&s), &format!("SELECT v.id,v.no,v.kind,v.date,v.total,v.paid, {INV_PROFIT} profit, c.name customer, m.name machine,
+    rows(&lock(&s), &format!("SELECT v.id,v.no,v.kind,v.date,v.valid_until,v.total,v.paid, {INV_PROFIT} profit, c.name customer, m.name machine,
         (SELECT COUNT(*) FROM invoice_items WHERE invoice_id=v.id) items
         FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id
         WHERE v.workshop_id=?3 AND v.kind=?1 AND (?2='' OR v.no LIKE '%'||?2||'%' OR c.name LIKE '%'||?2||'%' OR m.name LIKE '%'||?2||'%')
@@ -335,7 +335,7 @@ fn invoice_save(s: S, inv: Value, items: Vec<Value>) -> R<i64> {
             v["no"] = json!(next_no(&tx, &format!("SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM invoices WHERE kind='{kind}' AND workshop_id=?1"), p, w)?);
         }
     }
-    let vid = upsert(&tx, "invoices", &["no", "workshop_id", "kind", "date", "customer_id", "machine_id", "discount", "paid", "notes"], &v)?;
+    let vid = upsert(&tx, "invoices", &["no", "workshop_id", "kind", "date", "valid_until", "customer_id", "machine_id", "discount", "paid", "notes"], &v)?;
     // البيع بنظام التجهيز: الفواتير لا تحرّك المخزون
     let mut t = 0.0;
     for it in &items {
@@ -396,6 +396,137 @@ fn entry_delete(s: S, id: i64) -> R<()> {
     lock(&s).execute("DELETE FROM worker_entries WHERE id=?1", [id]).map(|_| ()).map_err(e)
 }
 
+/* ---------- المستخدمون وتسجيل الدخول ---------- */
+
+fn hash(salt: &str, pass: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::digest(format!("{salt}:{pass}").as_bytes()).to_vec();
+    for _ in 0..20000 { h = Sha256::digest(&h).to_vec(); }
+    h.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn new_salt(seed: &str) -> String {
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    hash(&format!("{t}{}", std::process::id()), seed)[..32].to_string()
+}
+
+const USER_COLS: &str = "id, name, username, role, perms, workshops, color, active, last_login";
+
+fn is_admin(s: &S) -> R<()> {
+    let uid = s.3.load(Ordering::Relaxed);
+    let c = lock(s);
+    if scalar(&c, "SELECT COUNT(*) FROM users", [])? == 0.0 || scalar(&c, "SELECT COUNT(*) FROM users WHERE id=?1 AND role='admin'", [uid])? > 0.0 { Ok(()) }
+    else { Err("هذا الإجراء متاح لمدير النظام فقط".into()) }
+}
+
+#[tauri::command]
+fn auth_state(s: S) -> R<Value> {
+    let c = lock(&s);
+    Ok(json!({
+        "needs_setup": scalar(&c, "SELECT COUNT(*) FROM users", [])? == 0.0,
+        "users": rows(&c, "SELECT id, name, username, role, color FROM users WHERE active=1 ORDER BY last_login DESC NULLS LAST, name", [])?,
+    }))
+}
+
+#[tauri::command]
+fn auth_setup(s: S, name: String, username: String, password: String) -> R<Value> {
+    {
+        let c = lock(&s);
+        if scalar(&c, "SELECT COUNT(*) FROM users", [])? > 0.0 { return Err("تم إنشاء حساب المدير مسبقاً".into()); }
+        let salt = new_salt(&username);
+        c.execute("INSERT INTO users(name, username, pass, salt, role, workshops, color) VALUES(?1,?2,?3,?4,'admin','*','#D97757')",
+            params![name.trim(), username.trim(), hash(&salt, &password), salt]).map_err(e)?;
+    }
+    login(s, username, password)
+}
+
+#[tauri::command]
+fn login(s: S, username: String, password: String) -> R<Value> {
+    let c = lock(&s);
+    let u = one(&c, "SELECT id, pass, salt, active FROM users WHERE username=?1", [username.trim()])?;
+    if u.is_null() || hash(u["salt"].as_str().unwrap_or(""), &password) != u["pass"].as_str().unwrap_or("-") {
+        return Err("اسم المستخدم أو كلمة المرور غير صحيحة".into());
+    }
+    if u["active"].as_i64() == Some(0) { return Err("هذا الحساب موقوف، راجع مدير النظام".into()); }
+    let id = u["id"].as_i64().unwrap_or(0);
+    c.execute("UPDATE users SET last_login=datetime('now','localtime') WHERE id=?1", [id]).map_err(e)?;
+    s.3.store(id, Ordering::Relaxed);
+    one(&c, &format!("SELECT {USER_COLS} FROM users WHERE id=?1"), [id])
+}
+
+#[tauri::command]
+fn logout(s: S) {
+    s.3.store(0, Ordering::Relaxed);
+}
+
+#[tauri::command]
+fn users_list(s: S) -> R<Vec<Value>> {
+    is_admin(&s)?;
+    rows(&lock(&s), &format!("SELECT {USER_COLS} FROM users ORDER BY role='admin' DESC, name"), [])
+}
+
+#[tauri::command]
+fn user_save(s: S, item: Value, password: Option<String>) -> R<i64> {
+    is_admin(&s)?;
+    let me = s.3.load(Ordering::Relaxed);
+    let c = lock(&s);
+    if item["id"].as_i64() == Some(me) && (item["active"].as_i64() == Some(0) || item["role"] != "admin") {
+        return Err("لا يمكنك إيقاف حسابك أو إزالة صلاحية المدير عنه".into());
+    }
+    let id = upsert(&c, "users", &["name", "username", "role", "perms", "workshops", "color", "active"], &item)
+        .map_err(|x| if x.contains("UNIQUE") { "اسم المستخدم مستخدم مسبقاً".into() } else { x })?;
+    if let Some(p) = password.filter(|p| !p.is_empty()) {
+        let salt = new_salt(item["username"].as_str().unwrap_or(""));
+        c.execute("UPDATE users SET pass=?1, salt=?2 WHERE id=?3", params![hash(&salt, &p), salt, id]).map_err(e)?;
+    } else if scalar(&c, "SELECT COUNT(*) FROM users WHERE id=?1 AND pass IS NULL", [id])? > 0.0 {
+        return Err("اكتب كلمة مرور للحساب الجديد".into());
+    }
+    Ok(id)
+}
+
+#[tauri::command]
+fn user_delete(s: S, id: i64) -> R<()> {
+    is_admin(&s)?;
+    if id == s.3.load(Ordering::Relaxed) { return Err("لا يمكنك حذف حسابك".into()); }
+    lock(&s).execute("DELETE FROM users WHERE id=?1", [id]).map(|_| ()).map_err(e)
+}
+
+#[tauri::command]
+fn password_change(s: S, old: String, new: String) -> R<()> {
+    let uid = s.3.load(Ordering::Relaxed);
+    let c = lock(&s);
+    let u = one(&c, "SELECT pass, salt FROM users WHERE id=?1", [uid])?;
+    if hash(u["salt"].as_str().unwrap_or(""), &old) != u["pass"].as_str().unwrap_or("-") { return Err("كلمة المرور الحالية غير صحيحة".into()); }
+    let salt = new_salt(&uid.to_string());
+    c.execute("UPDATE users SET pass=?1, salt=?2 WHERE id=?3", params![hash(&salt, &new), salt, uid]).map(|_| ()).map_err(e)
+}
+
+/* ---------- المصاريف ---------- */
+
+#[tauri::command]
+fn expenses_list(s: S, f: Value) -> R<Value> {
+    let c = lock(&s);
+    let w = ws(&s);
+    Ok(json!({
+        "rows": rows(&c, "SELECT * FROM expenses WHERE workshop_id=?1 AND date BETWEEN ?2 AND ?3 AND (?4='' OR category LIKE '%'||?4||'%' OR description LIKE '%'||?4||'%')
+            ORDER BY date DESC, id DESC", params![w, q(&f, "from"), q(&f, "to"), q(&f, "q")])?,
+        "categories": rows(&c, "SELECT category name, COUNT(*) n FROM expenses WHERE category<>'' GROUP BY category ORDER BY n DESC", [])?,
+    }))
+}
+
+#[tauri::command]
+fn expense_save(s: S, item: Value) -> R<i64> {
+    let mut x = item.clone();
+    if x["id"].is_null() { x["workshop_id"] = json!(ws(&s)); }
+    let f: &[&str] = if item["id"].is_null() { &["date", "category", "description", "amount", "workshop_id"] } else { &["date", "category", "description", "amount"] };
+    upsert(&lock(&s), "expenses", f, &x)
+}
+
+#[tauri::command]
+fn expense_delete(s: S, id: i64) -> R<()> {
+    lock(&s).execute("DELETE FROM expenses WHERE id=?1", [id]).map(|_| ()).map_err(e)
+}
+
 /* ---------- الورش ---------- */
 
 const WS_FIELDS: &[&str] = &["name", "phone", "address", "manager", "tax_no", "logo", "tax_id_front", "tax_id_back", "print_note", "design_id"];
@@ -449,6 +580,7 @@ fn dashboard(s: S) -> R<Value> {
         "month_labor": scalar(&c, &format!("SELECT SUM(labor_total) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)={m}"), [w])?,
         "month_profit": scalar(&c, &format!("SELECT (SELECT COALESCE(SUM({JOB_PROFIT}),0) FROM jobs j WHERE j.workshop_id=?1 AND substr(j.date_in,1,7)={m})
             + (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.workshop_id=?1 AND v.kind='sale' AND substr(v.date,1,7)={m})"), [w])?,
+        "month_expenses": scalar(&c, &format!("SELECT SUM(amount) FROM expenses WHERE workshop_id=?1 AND substr(date,1,7)={m}"), [w])?,
         "month_wages": scalar(&c, &format!("SELECT SUM(e.amount) FROM worker_entries e JOIN workers w ON w.id=e.worker_id
             WHERE w.workshop_id=?1 AND e.kind IN ('earn','bonus') AND substr(e.date,1,7)={m}"), [w])?,
         "due": rows(&c, "SELECT m.id,m.code,m.name,m.next_service, mt.name type_name FROM machines m LEFT JOIN machine_types mt ON mt.id=m.type_id
@@ -521,7 +653,7 @@ pub fn run() {
         .setup(|app| {
             let path = data_dir(app).join("diesel.db");
             let conn = db::open(&path)?;
-            app.manage(Db(Mutex::new(conn), path, AtomicI64::new(1)));
+            app.manage(Db(Mutex::new(conn), path, AtomicI64::new(1), AtomicI64::new(0)));
             // احتياط: إظهار النافذة إن تأخرت الواجهة لأي سبب
             if let Some(w) = app.get_webview_window("main") {
                 std::thread::spawn(move || {
@@ -537,7 +669,8 @@ pub fn run() {
             parts_list, part_save, part_delete, part_prices, jobs_list, job_get, job_save, job_delete,
             invoices_list, invoice_get, invoice_save, invoice_delete, dashboard,
             workers_list, worker_save, worker_delete, worker_entries, entry_save, entry_delete,
-            workshops_list, workshop_save, workshop_delete, workshop_use, report_run, export_xlsx, backup, restore, db_path
+            workshops_list, workshop_save, workshop_delete, workshop_use,
+            auth_state, auth_setup, login, logout, users_list, user_save, user_delete, password_change, expenses_list, expense_save, expense_delete, report_run, export_xlsx, backup, restore, db_path
         ])
         .run(tauri::generate_context!())
         .expect("تعذّر تشغيل البرنامج");
@@ -577,8 +710,8 @@ mod tests {
         assert_eq!(num(&r["totals"]["cost"]), 30.0);
         let pu = report::run(&c, &json!({"kind":"purchases","group":"month"})).unwrap();
         assert_eq!(pu["groups"][0]["key"], "2026-12");
-        for k in ["sales", "purchases", "jobs", "maint_parts", "labor", "prices", "profit", "wages"] {
-            for g in ["machine", "machine_type", "part", "part_category", "customer", "source", "worker", "month", "workshop", "none"] {
+        for k in ["sales", "purchases", "jobs", "maint_parts", "labor", "prices", "profit", "wages", "expenses", "net"] {
+            for g in ["machine", "machine_type", "part", "part_category", "customer", "source", "worker", "month", "workshop", "category", "none"] {
                 report::run(&c, &json!({"kind":k,"group":g})).unwrap();
             }
         }
@@ -589,5 +722,11 @@ mod tests {
         assert_eq!(num(&pr["totals"]["profit"]), 15.0); // 3 × (15 − 10)
         assert_eq!(next_no(&c, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM invoices WHERE kind=?1", "INV", "sale").unwrap(), "INV-0002");
         assert_eq!(scalar(&c, "SELECT COUNT(*) FROM workshops", []).unwrap(), 1.0);
+        c.execute("INSERT INTO expenses(workshop_id,date,category,amount) VALUES(1,'2026-12-01','كهرباء',5)", []).unwrap();
+        let n = report::run(&c, &json!({"kind":"net","group":"none"})).unwrap();
+        assert_eq!(num(&n["totals"]["net"]), 10.0); // ربح 15 − مصروف 5
+        let h = hash("s", "p");
+        assert_eq!(h, hash("s", "p"));
+        assert_ne!(h, hash("s", "q"));
     }
 }

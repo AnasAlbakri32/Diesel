@@ -15,12 +15,12 @@ export default function Jobs({ arg }) {
 
   return (
     <Page title="أوامر الصيانة" sub="اختر الزبون ثم آليته، وسجّل العطل والقطع المصروفة وكلفة التصليح"
-      actions={<button className="btn btn-main" onClick={() => setOpen({})}><Plus size={17} />أمر صيانة جديد</button>}>
+      actions={<button className="can-edit btn btn-main" onClick={() => setOpen({})}><Plus size={17} />أمر صيانة جديد</button>}>
       <SearchBox value={q} onChange={setQ} placeholder="رقم الأمر، الزبون، الآلية، العطل" />
       <div className="box flex-1 min-h-0 overflow-auto">
         {list?.length === 0 ? <Empty icon={Wrench} text="لا توجد أوامر صيانة" action={<button className="btn" onClick={() => setOpen({})}>فتح أمر صيانة</button>} /> : (
           <table className="grid-t">
-            <thead><tr><th>رقم الأمر</th><th>تاريخ التصليح</th><th>الزبون / المالك</th><th>الآلية</th><th>النوع</th><th>العطل</th><th>الإجمالي</th><th>صافي الربح</th><th>المتبقي</th></tr></thead>
+            <thead><tr><th>رقم الأمر</th><th>تاريخ التصليح</th><th>الزبون / المالك</th><th>الآلية</th><th>النوع</th><th>العطل</th><th>الإجمالي</th><th className="can-profit">صافي الربح</th><th>المتبقي</th></tr></thead>
             <tbody>
               {list?.map((j) => (
                 <tr key={j.id} className="cursor-pointer" onClick={() => setOpen({ id: j.id })}>
@@ -31,7 +31,7 @@ export default function Jobs({ arg }) {
                   <td className="text-muted">{j.type_name}</td>
                   <td className="max-w-64 truncate">{j.complaint}</td>
                   <td className="num font-semibold">{money(j.total)}</td>
-                  <td className={`num ${j.profit < 0 ? 'text-bad' : 'text-good'}`}>{money(j.profit)}</td>
+                  <td className={`can-profit num ${j.profit < 0 ? 'text-bad' : 'text-good'}`}>{money(j.profit)}</td>
                   <td className={`num ${j.total - j.paid > 0 ? 'text-bad' : 'text-muted'}`}>{money(j.total - j.paid)}</td>
                 </tr>
               ))}
@@ -60,7 +60,7 @@ export function PickCustomer({ onPick, cash }) {
     <div className="flex flex-col gap-4">
       <div className="flex gap-3">
         <SearchBox value={q} onChange={setQ} placeholder="ابحث بالاسم أو الهاتف" />
-        <button className="btn mr-auto" onClick={() => setAdd({})}><Plus size={16} />زبون جديد</button>
+        <button className="can-edit btn mr-auto" onClick={() => setAdd({})}><Plus size={16} />زبون جديد</button>
       </div>
       {shown.length === 0 && !cash && <Empty icon={UserRound} text="لا يوجد زبائن مطابقون" />}
       <div className="grid grid-cols-3 gap-3">
@@ -82,7 +82,7 @@ export function PickCustomer({ onPick, cash }) {
       </div>
       {add && (
         <Modal title="زبون جديد" onClose={() => setAdd(null)}
-          footer={<><button className="btn btn-main" onClick={save}>حفظ ومتابعة</button><button className="btn" onClick={() => setAdd(null)}>إلغاء</button></>}>
+          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ ومتابعة</button><button className="btn" onClick={() => setAdd(null)}>إلغاء</button></>}>
           <div className="grid grid-cols-2 gap-4">
             <Field label="الاسم *" className="col-span-2"><Input autoFocus value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
             <Field label="أرقام الهاتف"><Phones value={add.phone} onChange={(phone) => setAdd({ ...add, phone })} /></Field>
@@ -103,7 +103,7 @@ export function PickMachine({ customer, onPick, onBack, optional }) {
       <div className="flex items-center gap-3">
         <button className="btn btn-ghost btn-sm" onClick={onBack}><ChevronRight size={16} />تغيير الزبون</button>
         <span className="text-muted">آليات <b className="text-ink">{customer.name}</b></span>
-        <button className="btn mr-auto" onClick={() => setAdd(true)}><Plus size={16} />إضافة آلية لهذا الزبون</button>
+        <button className="can-edit btn mr-auto" onClick={() => setAdd(true)}><Plus size={16} />إضافة آلية لهذا الزبون</button>
       </div>
       {list.length === 0 && !optional && <Empty icon={Truck} text="لا توجد آليات مسجلة باسم هذا الزبون" />}
       <div className="grid grid-cols-3 gap-3">
@@ -173,10 +173,20 @@ function JobEditor({ init, onClose, onSaved }) {
   const total = pt + lt - (+j.discount || 0);
   const updL = (i, k, v) => setLabor(labor.map((x, n) => (n === i ? { ...x, [k]: v } : x)));
 
-  const save = () => {
+  const save = (andPrint) => {
     const job = { ...j, customer_id: cust?.id ?? null, machine_id: mach?.id ?? j.machine_id, status: 'done', discount: +j.discount || 0, paid: +j.paid || 0 };
     call('job_save', { job, parts, labor: labor.map((l) => ({ ...l, amount: +l.amount || 0 })) })
-      .then(() => { say(j.id ? 'حُفظت التعديلات' : 'سُجّل أمر الصيانة'); onSaved(); }).catch((e) => say(e, true));
+      .then(async (id) => {
+        say(j.id ? 'حُفظت التعديلات' : 'سُجّل أمر الصيانة');
+        // «حفظ وطباعة»: يُطبع الأمر بعد حفظه برقمه النهائي
+        if (andPrint === true) {
+          const x = await call('job_get', { id });
+          await printInvoice(settings, { title: 'أمر صيانة', no: x.job.no, date: dmy(x.job.date_in), customer: x.job.customer, address: x.job.address,
+            machine: [x.job.machine, x.job.type_name && `(${x.job.type_name})`, x.job.machine_code && `رقم ${x.job.machine_code}`].filter(Boolean).join(' '),
+            items: x.parts, labor: x.labor, discount: x.job.discount, paid: x.job.paid });
+        }
+        onSaved();
+      }).catch((e) => say(e, true));
   };
   const del = async () => {
     if (!(await confirm(`حذف أمر الصيانة ${j.no}؟ ستُعاد القطع المصروفة إلى المخزن.`))) return;
@@ -193,10 +203,11 @@ function JobEditor({ init, onClose, onSaved }) {
   return (
     <Modal title={j.id ? `أمر الصيانة ${j.no}` : 'أمر صيانة جديد'} onClose={onClose} wide
       footer={<>
-        <button className="btn btn-main" onClick={save}>حفظ</button>
+        <button className="can-edit btn btn-main" onClick={save}>حفظ</button>
+        <button className="can-edit btn" onClick={() => save(true)}><Printer size={16} />حفظ وطباعة</button>
         <button className="btn" onClick={onClose}>إغلاق</button>
         {j.id && <><button className="btn mr-auto" onClick={print}><Printer size={16} />طباعة</button>
-          <button className="btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button></>}
+          <button className="can-del btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button></>}
       </>}>
       <div className="flex flex-col gap-5">
         <div className="box !shadow-none p-4 flex items-center gap-6">
@@ -227,7 +238,7 @@ function JobEditor({ init, onClose, onSaved }) {
         <section>
           <div className="flex items-center justify-between mb-2">
             <h3 className="font-bold">أجور العمل</h3>
-            <button className="btn btn-sm" onClick={() => setLabor([...labor, blankLabor()])}><Plus size={15} />إضافة عمل</button>
+            <button className="can-edit btn btn-sm" onClick={() => setLabor([...labor, blankLabor()])}><Plus size={15} />إضافة عمل</button>
           </div>
           <div className="box !shadow-none overflow-hidden">
             <table className="grid-t">
@@ -236,7 +247,7 @@ function JobEditor({ init, onClose, onSaved }) {
                 <tr key={i}>
                   <td><input className="ctl !h-8" value={l.work ?? ''} onChange={(e) => updL(i, 'work', e.target.value)} placeholder="مثال: فتح وتنظيف البخاخات" /></td>
                   <td><input className="ctl !h-8 num" type="number" value={l.amount ?? ''} onChange={(e) => updL(i, 'amount', e.target.value)} /></td>
-                  <td><button className="btn btn-ghost btn-sm !px-1.5 text-bad" onClick={() => setLabor(labor.filter((_, n) => n !== i))}><Trash2 size={15} /></button></td>
+                  <td><button className="can-del btn btn-ghost btn-sm !px-1.5 text-bad" onClick={() => setLabor(labor.filter((_, n) => n !== i))}><Trash2 size={15} /></button></td>
                 </tr>))}</tbody>
             </table>
           </div>
@@ -248,7 +259,7 @@ function JobEditor({ init, onClose, onSaved }) {
             <Field label="المبلغ المدفوع" className="w-40"><Input type="number" value={j.paid} onChange={set('paid')} /></Field>
           </div>
           <div className="flex gap-8 text-left">
-            <div><div className="lbl !mb-0">صافي الربح</div><div className={`num font-semibold ${profit < 0 ? 'text-bad' : 'text-good'}`}>{money(profit)}</div></div>
+            <div className="can-profit"><div className="lbl !mb-0">صافي الربح</div><div className={`num font-semibold ${profit < 0 ? 'text-bad' : 'text-good'}`}>{money(profit)}</div></div>
             {[['قطع الغيار', pt], ['كلفة التصليح', lt], ['المتبقي', total - (+j.paid || 0)]].map(([k, v]) => <div key={k}><div className="lbl !mb-0">{k}</div><div className="num font-semibold">{money(v)}</div></div>)}
             <div><div className="lbl !mb-0">الإجمالي</div><div className="num font-bold text-[20px] text-accent head">{money(total)}</div></div>
           </div>

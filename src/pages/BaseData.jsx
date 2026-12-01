@@ -32,7 +32,7 @@ function Workshops() {
     <>
       <div className="flex items-center gap-3">
         <p className="text-muted text-[13.5px]">كل ورشة لها أوامر صيانتها وفواتيرها وعمالها وترقيمها وتصميم فواتيرها، وتشترك الورش في الآليات وقطع الغيار والزبائن.</p>
-        <button className="btn btn-main mr-auto" onClick={() => setEdit({})}><Plus size={17} />ورشة جديدة</button>
+        <button className="can-edit btn btn-main mr-auto" onClick={() => setEdit({})}><Plus size={17} />ورشة جديدة</button>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4 content-start overflow-auto">
         {workshops.map((w) => (
@@ -48,15 +48,15 @@ function Workshops() {
             </div>
             <div className="flex gap-1 border-t border-line pt-2">
               {w.id !== ws.id && <button className="btn btn-sm flex-1 justify-center" onClick={() => useWs(w.id)}><ArrowLeftRight size={14} />الانتقال إليها</button>}
-              <button className="btn btn-ghost btn-sm" onClick={() => setEdit(w)}><Pencil size={15} /></button>
-              <button className="btn btn-ghost btn-sm text-bad" onClick={() => del(w)}><Trash2 size={15} /></button>
+              <button className="can-edit btn btn-ghost btn-sm" onClick={() => setEdit(w)}><Pencil size={15} /></button>
+              <button className="can-del btn btn-ghost btn-sm text-bad" onClick={() => del(w)}><Trash2 size={15} /></button>
             </div>
           </article>
         ))}
       </div>
       {edit && (
         <Modal title={edit.id ? 'تعديل بيانات الورشة' : 'ورشة جديدة'} onClose={() => setEdit(null)}
-          footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
+          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
           <div className="grid grid-cols-2 gap-4 items-start">
             <Field label="اسم الورشة *" className="col-span-2"><Input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
             <Field label="أرقام الهاتف"><Phones value={edit.phone} onChange={(phone) => setEdit({ ...edit, phone })} /></Field>
@@ -90,7 +90,7 @@ function Lookup({ table }) {
       <form className="flex gap-2 mb-4" onSubmit={(e) => { e.preventDefault(); name.trim() && save({ name }); }}>
         <input className="ctl" value={name} onChange={(e) => setName(e.target.value)}
           placeholder={table === 'machine_types' ? 'نوع جديد، مثل: حفارة، شفل، كريدر، رافعة شوكية' : 'صنف جديد، مثل: فلاتر، هيدروليك، كهربائيات'} />
-        <button className="btn btn-main"><Plus size={17} />إضافة</button>
+        <button className="can-edit btn btn-main"><Plus size={17} />إضافة</button>
       </form>
       <ul className="flex flex-col">
         {list.length === 0 && <li className="text-muted text-center py-8">القائمة فارغة</li>}
@@ -106,8 +106,8 @@ function Lookup({ table }) {
               <>
                 <span className="flex-1 font-medium">{x.name}</span>
                 <span className="text-muted text-[13px] num">{x.used} {unit}</span>
-                <button className="btn btn-ghost btn-sm" onClick={() => setEdit(x)}><Pencil size={15} /></button>
-                <button className="btn btn-ghost btn-sm text-bad" onClick={() => del(x)}><Trash2 size={15} /></button>
+                <button className="can-edit btn btn-ghost btn-sm" onClick={() => setEdit(x)}><Pencil size={15} /></button>
+                <button className="can-del btn btn-ghost btn-sm text-bad" onClick={() => del(x)}><Trash2 size={15} /></button>
               </>
             )}
           </li>
@@ -136,7 +136,7 @@ function Customers() {
     <>
       <div className="flex gap-3">
         <SearchBox value={q} onChange={setQ} placeholder="الاسم أو الهاتف" />
-        <button className="btn btn-main mr-auto" onClick={() => setEdit({})}><Plus size={17} />زبون جديد</button>
+        <button className="can-edit btn btn-main mr-auto" onClick={() => setEdit({})}><Plus size={17} />زبون جديد</button>
       </div>
       <div className="box flex-1 min-h-0 overflow-auto">
         <table className="grid-t">
@@ -147,8 +147,8 @@ function Customers() {
                 <td className="font-medium">{c.name}</td><td className="num" dir="ltr" style={{ textAlign: 'right' }}>{phonesText(c.phone)}</td><td className="text-muted">{c.address}</td>
                 <td className="num">{c.machines}</td><td className={`num ${c.due > 0 ? 'text-bad font-semibold' : 'text-muted'}`}>{money(c.due)}</td>
                 <td className="text-left whitespace-nowrap">
-                  <button className="btn btn-ghost btn-sm" onClick={() => setEdit(c)}><Pencil size={15} /></button>
-                  <button className="btn btn-ghost btn-sm text-bad" onClick={() => del(c)}><Trash2 size={15} /></button>
+                  <button className="can-edit btn btn-ghost btn-sm" onClick={() => setEdit(c)}><Pencil size={15} /></button>
+                  <button className="can-del btn btn-ghost btn-sm text-bad" onClick={() => del(c)}><Trash2 size={15} /></button>
                 </td>
               </tr>
             ))}
@@ -157,7 +157,7 @@ function Customers() {
       </div>
       {edit && (
         <Modal title={edit.id ? 'تعديل بيانات الزبون' : 'زبون جديد'} onClose={() => setEdit(null)}
-          footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
+          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
           <div className="grid grid-cols-2 gap-4 items-start">
             <Field label="الاسم *" className="col-span-2"><Input autoFocus value={edit.name} onChange={set('name')} /></Field>
             <Field label="أرقام الهاتف"><Phones value={edit.phone} onChange={(phone) => setEdit({ ...edit, phone })} /></Field>

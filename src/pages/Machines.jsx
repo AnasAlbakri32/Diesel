@@ -36,7 +36,7 @@ export default function Machines({ arg }) {
 
   return (
     <Page title="الآليات والمعدات" sub="آليات كل زبون ومالك مع صورها وبياناتها وسجلها الكامل"
-      actions={<button className="btn btn-main" onClick={() => setEdit({})}><Plus size={17} />آلية جديدة</button>}>
+      actions={<button className="can-edit btn btn-main" onClick={() => setEdit({})}><Plus size={17} />آلية جديدة</button>}>
       <div className="flex gap-3 items-center">
         <SearchBox value={f.q} onChange={(q) => setF({ ...f, q })} placeholder="الاسم، الرقم، الشاصي، اللوحة" />
         <div className="w-52"><Select items={customers} empty="كل الزبائن والمالكين" value={f.customer_id} onChange={(e) => setF({ ...f, customer_id: e.target.value })} /></div>
@@ -74,8 +74,8 @@ export default function Machines({ arg }) {
                     </div>
                     <div className="flex gap-1 border-t border-line pt-2 mt-auto">
                       <button className="btn btn-ghost btn-sm flex-1 justify-center" onClick={() => setView(m.id)}><History size={15} />السجل</button>
-                      <button className="btn btn-ghost btn-sm" title="تعديل" onClick={() => setEdit(m)}><Pencil size={15} /></button>
-                      <button className="btn btn-ghost btn-sm text-bad" title="حذف" onClick={() => del(m)}><Trash2 size={15} /></button>
+                      <button className="can-edit btn btn-ghost btn-sm" title="تعديل" onClick={() => setEdit(m)}><Pencil size={15} /></button>
+                      <button className="can-del btn btn-ghost btn-sm text-bad" title="حذف" onClick={() => del(m)}><Trash2 size={15} /></button>
                     </div>
                   </article>
                 );
@@ -95,8 +95,8 @@ export default function Machines({ arg }) {
                 <td className="num">{dmy(m.next_service)}</td>
                 <td className="num">{m.jobs_count} <span className="text-muted">· {money(m.jobs_total)}</span></td>
                 <td className="text-left whitespace-nowrap">
-                  <button className="btn btn-ghost btn-sm" onClick={() => setEdit(m)}><Pencil size={15} /></button>
-                  <button className="btn btn-ghost btn-sm text-bad" onClick={() => del(m)}><Trash2 size={15} /></button>
+                  <button className="can-edit btn btn-ghost btn-sm" onClick={() => setEdit(m)}><Pencil size={15} /></button>
+                  <button className="can-del btn btn-ghost btn-sm text-bad" onClick={() => del(m)}><Trash2 size={15} /></button>
                 </td>
               </tr>))}</tbody>
           </table>
@@ -124,7 +124,7 @@ export function MachineForm({ item, onClose, onSaved }) {
   };
   return (
     <Modal title={item.id ? 'تعديل بيانات الآلية' : 'إضافة آلية'} onClose={onClose} wide
-      footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
+      footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
       <div className="flex gap-5">
         <label className="w-56 shrink-0 h-44 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent relative">
           {m.image ? <img src={m.image} alt="" className="w-full h-full object-cover" /> : <span className="flex flex-col items-center gap-1.5 text-muted text-[13px]"><ImagePlus size={24} />صورة الآلية</span>}
@@ -205,7 +205,7 @@ function MachineHistory({ id, onClose }) {
         </div>
       </div>
       <div className="grid grid-cols-5 gap-3 mb-4">
-        {stats.map(([k, v]) => <div key={k} className="box !shadow-none px-3 py-2"><div className="lbl !mb-0">{k}</div><div className="font-bold num head">{v}</div></div>)}
+        {stats.map(([k, v]) => <div key={k} className={`box !shadow-none px-3 py-2 ${k === 'صافي الربح' ? 'can-profit' : ''}`}><div className="lbl !mb-0">{k}</div><div className="font-bold num head">{v}</div></div>)}
       </div>
       <div className="mb-3"><Tabs value={tab} onChange={setTab} items={[['log', `السجل التاريخي (${events.length})`], ['fits', `قطع هذا النوع (${d.fits.length})`]]} /></div>
 
@@ -243,7 +243,7 @@ function MachineHistory({ id, onClose }) {
                       </table>
                       <div className="flex gap-6 mt-2 text-muted">
                         <span>المدفوع <b className="text-ink num">{money(e.paid)}</b></span>
-                        {e.type !== 'quote' && <span>صافي الربح <b className="text-good num">{money(e.profit)}</b></span>}
+                        {e.type !== 'quote' && <span className="can-profit">صافي الربح <b className="text-good num">{money(e.profit)}</b></span>}
                         <button className="mr-auto text-accent" onClick={() => go(e.type === 'job' ? 'jobs' : 'sales', { k: Date.now(), open: e.x.id })}>فتح المستند</button>
                       </div>
                     </div>

@@ -1,4 +1,4 @@
-import { Truck, Cog, Wrench, Wallet, AlertTriangle, CalendarClock, Plus, ReceiptText, TrendingUp, HardHat } from 'lucide-react';
+import { Truck, Cog, Wrench, Wallet, AlertTriangle, CalendarClock, Plus, ReceiptText, TrendingUp, HardHat, Receipt } from 'lucide-react';
 import { Page, Stat, useLoad } from '../components/ui.jsx';
 import { call } from '../lib/api.js';
 import { money, qty, dmy, daysTo } from '../lib/fmt.js';
@@ -7,7 +7,7 @@ import { useData } from '../App.jsx';
 const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
 
 export default function Dashboard() {
-  const { go } = useData();
+  const { go, can } = useData();
   const [d] = useLoad(() => call('dashboard'), []);
   if (!d) return null;
   const max = Math.max(1, ...d.trend.map((t) => Math.max(t.sales, t.jobs)));
@@ -16,14 +16,15 @@ export default function Dashboard() {
   return (
     <Page title={greet} sub="ملخص حركة الورشة لهذا الشهر"
       actions={<>
-        <button className="btn" onClick={() => go('sales', { k: Date.now(), new: 'sale' })}><ReceiptText size={17} />فاتورة بيع</button>
-        <button className="btn btn-main" onClick={() => go('jobs', { k: Date.now(), new: true })}><Plus size={17} />أمر صيانة</button>
+        {can('sales', 2) && <button className="btn" onClick={() => go('sales', { k: Date.now(), new: 'sale' })}><ReceiptText size={17} />فاتورة بيع</button>}
+        {can('jobs', 2) && <button className="btn btn-main" onClick={() => go('jobs', { k: Date.now(), new: true })}><Plus size={17} />أمر صيانة</button>}
       </>}>
       <div className="overflow-auto -mx-2 px-2 flex flex-col gap-4">
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-4 gap-4 can-profit">
           <Stat icon={TrendingUp} label="صافي ربح الشهر" value={money(d.month_profit)} hint="أجور العمل + فرق سعر البيع عن الشراء" tone="good" />
           <Stat icon={HardHat} label="أجور العمال هذا الشهر" value={money(d.month_wages)} hint="الاستحقاقات والمكافآت المسجلة" tone="warn" />
-          <Stat icon={Wallet} label="الربح بعد أجور العمال" value={money(d.month_profit - d.month_wages)} hint="دينار عراقي" tone={d.month_profit - d.month_wages < 0 ? 'bad' : 'accent'} />
+          <Stat icon={Receipt} label="المصاريف هذا الشهر" value={money(d.month_expenses)} hint="مصاريف الورشة المسجلة" tone="warn" />
+          <Stat icon={Wallet} label="صافي الربح بعد المصاريف" value={money(d.month_profit - d.month_wages - d.month_expenses)} hint="بعد الأجور والمصاريف" tone={d.month_profit - d.month_wages - d.month_expenses < 0 ? 'bad' : 'accent'} />
         </div>
         <div className="grid grid-cols-4 gap-4">
           <Stat icon={ReceiptText} label="مبيعات الشهر" value={money(d.month_sales)} hint="فواتير التجهيز" />

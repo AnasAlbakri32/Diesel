@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { X, Search, AlertTriangle, CheckCircle2, Plus, Minus } from 'lucide-react';
 import { call } from '../lib/api.js';
+import DateInput from './DateInput.jsx';
 
 let shown = false;
 
@@ -25,7 +26,10 @@ export function Field({ label, children, className = '' }) {
   return <label className={className}><span className="lbl">{label}</span>{children}</label>;
 }
 
-export const Input = (p) => <input className="ctl" {...p} value={p.value ?? ''} />;
+// حقول التاريخ تستخدم الرزنامة العربية تلقائياً
+export const Input = (p) => (p.type === 'date'
+  ? <DateInput value={p.value} onChange={p.onChange} />
+  : <input className="ctl" {...p} value={p.value ?? ''} />);
 export const Area = (p) => <textarea className="ctl" rows={3} {...p} value={p.value ?? ''} />;
 
 export function Select({ items = [], empty, ...p }) {

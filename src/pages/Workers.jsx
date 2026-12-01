@@ -31,7 +31,7 @@ export default function Workers() {
 
   return (
     <Page title="أجور العمال" sub="العمال وأجورهم اليومية أو الشهرية، الاستحقاقات والسلف والصرف ورصيد كل عامل"
-      actions={<button className="btn btn-main" onClick={() => setEdit({ wage_type: 'daily', active: 1 })}><Plus size={17} />عامل جديد</button>}>
+      actions={<button className="can-edit btn btn-main" onClick={() => setEdit({ wage_type: 'daily', active: 1 })}><Plus size={17} />عامل جديد</button>}>
       {list?.length === 0 ? <div className="box"><Empty icon={HardHat} text="لم يُسجَّل أي عامل بعد" action={<button className="btn" onClick={() => setEdit({ wage_type: 'daily', active: 1 })}>تسجيل عامل</button>} /></div> : (
         <div className="flex-1 min-h-0 flex gap-4">
           <aside className="w-80 shrink-0 flex flex-col gap-3 min-h-0">
@@ -70,7 +70,7 @@ function WorkerForm({ item, onClose, onSaved }) {
   };
   return (
     <Modal title={item.id ? 'تعديل بيانات العامل' : 'عامل جديد'} onClose={onClose}
-      footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
+      footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
       <div className="grid grid-cols-2 gap-4 items-start">
         <Field label="الاسم *" className="col-span-2"><Input autoFocus value={w.name} onChange={set('name')} /></Field>
         <Field label="المهنة"><Input value={w.craft} onChange={set('craft')} placeholder="فني محركات، كهربائي، حداد…" /></Field>
@@ -128,14 +128,14 @@ function Ledger({ w, onChanged, onEdit, onDelete }) {
         ))}
         <div className="flex gap-1">
           <button className="btn btn-ghost btn-sm" title="كشف حساب" onClick={print}><Printer size={16} /></button>
-          <button className="btn btn-ghost btn-sm" title="تعديل" onClick={onEdit}><Pencil size={16} /></button>
-          <button className="btn btn-ghost btn-sm text-bad" title="حذف" onClick={onDelete}><Trash2 size={16} /></button>
+          <button className="can-edit btn btn-ghost btn-sm" title="تعديل" onClick={onEdit}><Pencil size={16} /></button>
+          <button className="can-del btn btn-ghost btn-sm text-bad" title="حذف" onClick={onDelete}><Trash2 size={16} /></button>
         </div>
       </div>
 
       <div className="flex items-center gap-2">
         {Object.entries(KINDS).map(([k, v]) => (
-          <button key={k} className={`btn btn-sm ${k === 'earn' ? 'btn-main' : ''}`} onClick={() => open(k)}><Plus size={14} />{v.label}</button>
+          <button key={k} className={`can-edit btn btn-sm ${k === 'earn' ? 'btn-main' : ''}`} onClick={() => open(k)}><Plus size={14} />{v.label}</button>
         ))}
         <span className="mr-auto"><Tabs value={kind} onChange={setKind} items={[['all', 'الكل'], ['earn', 'الاستحقاقات'], ['out', 'المصروف']]} /></span>
       </div>
@@ -152,8 +152,8 @@ function Ledger({ w, onChanged, onEdit, onDelete }) {
                 <td className="num font-semibold">{KINDS[r.kind]?.sign < 0 ? '−' : ''}{money(r.amount)}</td>
                 <td className="text-muted">{r.notes}</td>
                 <td className="text-left whitespace-nowrap">
-                  <button className="btn btn-ghost btn-sm" onClick={() => setE(r)}><Pencil size={14} /></button>
-                  <button className="btn btn-ghost btn-sm text-bad" onClick={() => del(r)}><Trash2 size={14} /></button>
+                  <button className="can-edit btn btn-ghost btn-sm" onClick={() => setE(r)}><Pencil size={14} /></button>
+                  <button className="can-del btn btn-ghost btn-sm text-bad" onClick={() => del(r)}><Trash2 size={14} /></button>
                 </td>
               </tr>))}</tbody>
           </table>
@@ -162,7 +162,7 @@ function Ledger({ w, onChanged, onEdit, onDelete }) {
 
       {e && (
         <Modal title={KINDS[e.kind].label} onClose={() => setE(null)}
-          footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setE(null)}>إلغاء</button></>}>
+          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setE(null)}>إلغاء</button></>}>
           <div className="grid grid-cols-2 gap-4">
             <Field label="التاريخ"><Input type="date" value={e.date} onChange={(x) => setE({ ...e, date: x.target.value })} /></Field>
             <Field label="نوع الحركة">
