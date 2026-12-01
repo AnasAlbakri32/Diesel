@@ -242,7 +242,7 @@ const INV_PROFIT: &str = "((SELECT COALESCE(SUM(qty*(price-COALESCE(cost,0))),0)
 
 #[tauri::command]
 fn jobs_list(s: S, f: Value) -> R<Vec<Value>> {
-    rows(&lock(&s), &format!("SELECT j.id,j.no,j.date_in,j.date_out,j.status,j.complaint,j.total,j.paid, {JOB_PROFIT} profit, m.name machine, m.code machine_code, mt.name type_name, c.name customer
+    rows(&lock(&s), &format!("SELECT j.id,j.no,j.date_in,j.date_out,j.status,j.complaint,j.total,j.paid, {JOB_PROFIT} profit, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name, c.name customer
         FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id)
         WHERE j.workshop_id=?4 AND (?1='' OR j.no LIKE '%'||?1||'%' OR m.name LIKE '%'||?1||'%' OR m.code LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%' OR j.complaint LIKE '%'||?1||'%')
         AND (?2=0 OR c.id=?2) AND (?3=0 OR j.machine_id=?3) ORDER BY j.date_in DESC, j.id DESC LIMIT 1000"),
@@ -253,7 +253,7 @@ fn jobs_list(s: S, f: Value) -> R<Vec<Value>> {
 fn job_get(s: S, id: i64) -> R<Value> {
     let c = lock(&s);
     Ok(json!({
-        "job": one(&c, "SELECT j.*, m.name machine, m.code machine_code, mt.name type_name, c.name customer, c.phone, c.address
+        "job": one(&c, "SELECT j.*, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name, c.name customer, c.phone, c.address
             FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) WHERE j.id=?1", [id])?,
         "parts": rows(&c, "SELECT part_id,code,name,qty,price,cost,warranty FROM job_parts WHERE job_id=?1 ORDER BY id", [id])?,
         "labor": rows(&c, "SELECT work,amount,warranty FROM job_labor WHERE job_id=?1 ORDER BY id", [id])?,
@@ -342,7 +342,7 @@ fn invoices_list(s: S, f: Value) -> R<Vec<Value>> {
 fn invoice_get(s: S, id: i64) -> R<Value> {
     let c = lock(&s);
     Ok(json!({
-        "invoice": one(&c, "SELECT v.*, c.name customer, c.phone, c.address, m.name machine, m.code machine_code, mt.name type_name
+        "invoice": one(&c, "SELECT v.*, c.name customer, c.phone, c.address, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name
             FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id WHERE v.id=?1", [id])?,
         "items": rows(&c, "SELECT part_id,code,name,origin,unit,qty,price,cost,warranty,kind,src_line FROM invoice_items WHERE invoice_id=?1 ORDER BY id", [id])?,
         "returns": rows(&c, "SELECT id,no,date,total FROM invoices WHERE kind='return' AND ref_kind='sale' AND ref_id=?1 ORDER BY id", [id])?,
@@ -401,13 +401,13 @@ fn return_source(s: S, kind: String, id: i64, except: Option<i64>) -> R<Value> {
     let ex = except.unwrap_or(0);
     let done = "(SELECT COALESCE(SUM(ri.qty),0) FROM invoice_items ri JOIN invoices r ON r.id=ri.invoice_id WHERE r.kind='return' AND r.id<>?2 AND ri.src_line=";
     let (head, lines) = if kind == "job" {
-        (one(&c, "SELECT j.id, j.no, j.date_in date, j.customer_id, j.machine_id, c.name customer, c.address, m.name machine, m.code machine_code, mt.name type_name
+        (one(&c, "SELECT j.id, j.no, j.date_in date, j.customer_id, j.machine_id, c.name customer, c.address, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name
             FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) WHERE j.id=?1", [id])?,
          rows(&c, &format!("SELECT 'l:'||l.id src_line, 'labor' kind, NULL part_id, COALESCE(NULLIF(l.work,''),'أجور عمل') name, '' origin, '' unit, 1 qty, l.amount price, 0 cost, l.warranty,
                 {done}'l:'||l.id) returned FROM job_labor l WHERE l.job_id=?1 AND l.amount>0
             UNION ALL SELECT 'p:'||p.id, 'part', p.part_id, p.name, '', '', p.qty, p.price, p.cost, p.warranty, {done}'p:'||p.id) FROM job_parts p WHERE p.job_id=?1"), params![id, ex])?)
     } else {
-        (one(&c, "SELECT v.id, v.no, v.date, v.customer_id, v.machine_id, c.name customer, c.address, m.name machine, m.code machine_code, mt.name type_name
+        (one(&c, "SELECT v.id, v.no, v.date, v.customer_id, v.machine_id, c.name customer, c.address, m.name machine, m.code machine_code, m.serial machine_serial, mt.name type_name
             FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id WHERE v.id=?1 AND v.kind='sale'", [id])?,
          rows(&c, &format!("SELECT 'i:'||i.id src_line, 'part' kind, i.part_id, i.name, i.origin, i.unit, i.qty, i.price, i.cost, i.warranty, {done}'i:'||i.id) returned
             FROM invoice_items i WHERE i.invoice_id=?1 ORDER BY i.id"), params![id, ex])?)

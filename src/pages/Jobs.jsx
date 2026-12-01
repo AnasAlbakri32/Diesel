@@ -7,7 +7,7 @@ import { wText } from '../lib/warranty.js';
 import { MachineForm, MachineThumb } from './Machines.jsx';
 import { printInvoice } from '../components/Print.jsx';
 import { call } from '../lib/api.js';
-import { money, dmy, today } from '../lib/fmt.js';
+import { money, dmy, today, machineLine } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
 export default function Jobs({ arg }) {
@@ -152,7 +152,7 @@ function JobEditor({ init, onClose, onSaved }) {
       const d = await call('job_get', { id: init.id });
       const ms = await call('machines_list', { f: {} });
       setJ(d.job); setParts(d.parts); setRets(d.returns || []); setLabor(d.labor.length ? d.labor : [blankLabor()]);
-      setMach(ms.find((m) => m.id === d.job.machine_id) ?? { name: d.job.machine, code: d.job.machine_code, type_name: d.job.type_name });
+      setMach(ms.find((m) => m.id === d.job.machine_id) ?? { name: d.job.machine, code: d.job.machine_code, serial: d.job.machine_serial, type_name: d.job.type_name });
       setCust({ id: d.job.customer_id, name: d.job.customer, phone: d.job.phone });
       return;
     }
@@ -196,7 +196,7 @@ function JobEditor({ init, onClose, onSaved }) {
         // «حفظ وطباعة»: يُطبع الأمر بعد حفظه برقمه النهائي
         if (andPrint === true) {
           const x = await call('job_get', { id });
-          await printInvoice(settings, docData({ ...x.job, machine: [x.job.machine, x.job.type_name && `(${x.job.type_name})`, x.job.machine_code && `رقم ${x.job.machine_code}`].filter(Boolean).join(' '), parts: x.parts, labor: x.labor }),
+          await printInvoice(settings, docData({ ...x.job, machine: machineLine({ type_name: x.job.type_name, name: x.job.machine, code: x.job.machine_code, serial: x.job.machine_serial }), parts: x.parts, labor: x.labor }),
             { onNotes: (n) => call('doc_notes', { kind: 'job', id, notes: n }) });
         }
         onSaved();
@@ -207,7 +207,7 @@ function JobEditor({ init, onClose, onSaved }) {
     call('job_delete', { id: j.id }).then(() => { say('حُذف أمر الصيانة'); onSaved(); }).catch((e) => say(e, true));
   };
   const print = () => printInvoice(settings, docData({ ...j, customer: cust?.name, address: cust?.address, parts, labor,
-    machine: mach && [mach.name, mach.type_name && `(${mach.type_name})`, mach.code && `رقم ${mach.code}`].filter(Boolean).join(' ') }),
+    machine: mach && machineLine(mach) }),
   { onNotes: (n) => call('doc_notes', { kind: 'job', id: j.id, notes: n }).then(() => setJ((o) => ({ ...o, notes: n }))) }).catch((e) => say(e, true));
   // أجور العمل ربح صافٍ
   const profit = lt + parts.reduce((a, x) => a + x.qty * (x.price - (x.cost || 0)), 0) - (+j.discount || 0);

@@ -152,7 +152,7 @@ function Main({ user, can, logout }) {
             <button onClick={() => setMenu(menu === 'user' ? null : 'user')} className="w-full flex items-center gap-3 p-1.5 rounded-box side-hover text-right">
               <span className="w-9 h-9 rounded-full grid place-items-center text-white font-bold head shrink-0" style={{ background: user.color || 'var(--accent)' }}>{user.name.trim()[0]}</span>
               <span className="min-w-0 flex-1"><span className="block font-semibold text-[13.5px] truncate">{user.name}</span>
-                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.7.0</span></span>
+                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.8.0</span></span>
             </button>
             {menu === 'user' && (
               <div className="absolute z-30 bottom-full mb-1 inset-x-3 box !bg-raise p-1.5 pop">

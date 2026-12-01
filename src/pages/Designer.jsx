@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Copy, Trash2, CheckCircle2, ChevronRight, ChevronLeft, Eye, EyeOff, MousePointerClick, ImagePlus, X, GripVertical,
-  Type, Braces, Image as ImageIcon, Square, Circle, Minus, Table2, Sigma, Truck, Undo2, Redo2, ArrowUpToLine, ArrowDownToLine, AlignCenterHorizontal, Lock, Unlock, Grid3x3, RectangleHorizontal, Stamp, GripHorizontal } from 'lucide-react';
+  Type, Braces, Image as ImageIcon, Square, Circle, Minus, Table2, Sigma, Truck, Undo2, Redo2, ArrowUpToLine, ArrowDownToLine, AlignCenterHorizontal, Lock, Unlock, Grid3x3, RectangleHorizontal, Stamp, GripHorizontal, ChevronUp, ChevronDown, LayoutTemplate, List as ListIcon, Shapes, Frame, RotateCw, AlignStartVertical, AlignEndVertical, AlignStartHorizontal, AlignEndHorizontal, AlignCenterVertical, Layers } from 'lucide-react';
 import { Page, Modal, Field, Input, useUI } from '../components/ui.jsx';
 import { InvoiceSheet, PRESETS, ART, COLS, SAMPLE, SECTIONS, newDesign, layoutOf } from '../components/Invoice.jsx';
-import { FreeSheet, newEl, uid, TOKENS, PAGE } from '../components/FreeSheet.jsx';
+import { FreeSheet, newEl, uid, TOKENS, PAGE, SHAPES, FRAMES, TEXT_SHAPES, MASKS, BULLETS, BLOCKS, BLOCK_H, block, ROW_H } from '../components/FreeSheet.jsx';
 import { CLOSE } from '../components/InvTable.jsx';
 import { readDesigns } from '../lib/designs.js';
 import { FONTS, loadFont } from '../lib/theme.js';
@@ -71,6 +71,15 @@ export default function Designer() {
   // عمليات عناصر التصميم الحر
   const elUpdate = (id, patch, transient) => update((x) => { x.els = x.els.map((e) => (e.id === id ? { ...e, ...patch, st: patch.st ? { ...e.st, ...patch.st } : e.st } : e)); return x; }, !transient);
   const elAdd = (type, extra) => { const n = newEl(type, extra); update((x) => { x.els = [...(x.els || []), n]; return x; }); setElSel(n.id); };
+  const blockAdd = (k) => {
+    const els = d.els || [];
+    const low = els.filter((e) => e.type !== 'frame').reduce((m, e) => Math.max(m, e.y + e.h), 0);
+    const y = k === 'foot_band' ? PAGE.h - 46 : k === 'frame' ? 16 : Math.min(low ? low + 12 : 0, PAGE.h - (BLOCK_H[k] || 60));
+    const add = block(k, y, d.colors);
+    // الإطار يوضع خلف كل العناصر
+    update((x) => { x.els = k === 'frame' ? [...add, ...(x.els || [])] : [...(x.els || []), ...add]; return x; });
+    setElSel(null);
+  };
   const elDel = () => { update((x) => { x.els = x.els.filter((e) => e.id !== elSel); return x; }); setElSel(null); };
   const elDup = () => { const n = { ...structuredClone(el), id: uid(), x: el.x + 16, y: el.y + 16 }; update((x) => { x.els = [...x.els, n]; return x; }); setElSel(n.id); };
   const elLayer = (dir) => update((x) => {
@@ -111,12 +120,23 @@ export default function Designer() {
       header: { ...x.header, artLeft: p.header.artLeft, artRight: p.header.artRight }, table: { ...x.table, numbered: p.table.numbered } };
   });
 
-  const tools = [
-    [Type, 'نص', () => elAdd('text')], [ImageIcon, 'الشعار', () => elAdd('image', { src: 'logo' })],
-    [Square, 'مستطيل', () => elAdd('rect', { st: { fill: d.colors.accent + '33', stroke: d.colors.primary, sw: 1.5, radius: 0 } })],
-    [RectangleHorizontal, 'إطار مستدير', () => elAdd('round', { st: { fill: '', stroke: d.colors.primary, sw: 2, radius: 18 } })],
-    [Circle, 'دائرة', () => elAdd('ellipse', { st: { fill: d.colors.primary } })], [Minus, 'خط', () => elAdd('line', { st: { fill: d.colors.primary } })],
-    [Truck, 'رسم آلية', () => elAdd('art', { st: { color: d.colors.primary } })], [Stamp, 'الختم', () => d.footer?.stamp ? elAdd('image', { src: 'stamp', w: 140, h: 140 }) : say('ارفع صورة الختم أولاً من «الورقة والألوان»', true)], [Table2, 'جدول المواد', () => elAdd('table')], [Sigma, 'المجموع', () => elAdd('total')],
+  const P = d.colors.primary, A2 = d.colors.accent;
+  const menus = [
+    [LayoutTemplate, 'أقسام جاهزة', Object.entries(BLOCKS).map(([k, l]) => [l, () => blockAdd(k)])],
+    [Type, 'نص', Object.entries(TEXT_SHAPES).map(([k, l]) => [k === 'none' ? 'نص عادي' : `نص ${l}`, () => elAdd('text', { text: k === 'box' ? '' : 'نص جديد',
+      w: k === 'box' ? 360 : k === 'circle' ? 90 : 240, h: k === 'box' ? 110 : k === 'circle' ? 90 : 44,
+      st: { size: 16, weight: 700, align: 'center', valign: 'center', shape: k, color: ['pill', 'ribbon', 'tag', 'slant', 'circle'].includes(k) ? '#ffffff' : '#1a1a1a',
+        fill: ['pill', 'ribbon', 'tag', 'slant', 'circle'].includes(k) ? P : '', stroke: P, sw: k === 'box' ? 1.5 : k === 'underline' ? 2 : 0, title: k === 'box' ? 'عنوان المجموعة' : undefined, radius: k === 'box' ? 10 : 0 } })])],
+    [ListIcon, 'مجموعة أسطر', [['قائمة نقطية', () => elAdd('lines')], ['قائمة مرقمة', () => elAdd('lines', { st: { size: 14, weight: 600, bullet: 'num', cols: 1, gap: 2 } })],
+      ['قائمة بعمودين', () => elAdd('lines', { w: 500, text: 'سطر 1\nسطر 2\nسطر 3\nسطر 4', st: { size: 14, weight: 600, bullet: 'check', cols: 2, gap: 2 } })],
+      ['أسطر بفواصل', () => elAdd('lines', { text: 'رقم الفاتورة: {no}\nالتاريخ: {date}\nالزبون: {customer}', st: { size: 14, weight: 600, bullet: 'none', cols: 1, gap: 4, sep: 'dot' } })]]],
+    [Shapes, 'أشكال', Object.entries(SHAPES).map(([k, l]) => [l, () => elAdd(k === 'line' ? 'line' : k === 'vline' ? 'shape' : k === 'ellipse' ? 'ellipse' : k === 'rect' ? 'rect' : 'shape',
+      { shape: k, ...(k === 'vline' ? { w: 4, h: 200 } : {}), st: k === 'line' || k === 'vline' ? { fill: P } : k === 'rect' ? { fill: A2 + '33', stroke: P, sw: 1.5, radius: 0 } : { fill: P } })])],
+    [Frame, 'إطارات', Object.entries(FRAMES).map(([k, l]) => [l, () => elAdd('frame', { frame: k, x: 34, y: 300, w: 400, h: 200, st: { stroke: P, sw: 2, gap: 5, radius: k === 'rounded' ? 16 : 0 } })])],
+    [ImageIcon, 'صور', [['شعار الورشة', () => elAdd('image', { src: 'logo' })], ['شعار داخل دائرة', () => elAdd('image', { src: 'logo', st: { fit: 'contain', mask: 'circle', fill: '#ffffff', sw: 3, stroke: P } })],
+      ['مجموعة صور (معرض)', () => elAdd('gallery')], ['الختم', () => (d.footer?.stamp ? elAdd('image', { src: 'stamp', w: 140, h: 140 }) : say('ارفع صورة الختم أولاً من «الورقة والألوان»', true))],
+      ['الهوية الضريبية (وجه)', () => elAdd('image', { src: 'tax_front', w: 180, h: 115 })], ['الهوية الضريبية (ظهر)', () => elAdd('image', { src: 'tax_back', w: 180, h: 115 })],
+      ['رسم آلية', () => elAdd('art', { st: { color: P } })]], (f) => readImage(f, 1000, 'image/png').then((src) => elAdd('image', { src, w: 200, h: 150 })).catch(() => {})],
   ];
 
   return (
@@ -143,7 +163,7 @@ export default function Designer() {
                 <button key={k} onClick={() => setSel(k)} className={`tag h-7 !px-2.5 border transition ${sel === k || (k === 'table' && sel.startsWith('col:')) ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>{l}</button>
               ))}
             </div>
-            <Inspector d={d} sel={sel} set={set} update={update} switchTpl={switchTpl} setSel={setSel} moveCol={moveCol} free={free} />
+            <Inspector d={d} sel={sel} set={set} update={update} switchTpl={switchTpl} setSel={setSel} moveCol={moveCol} free={free} elSelected={elSel} onElSel={setElSel} />
             {free && <p className="text-[12px] text-muted border-t border-line pt-3">انقر على أي عنصر في الورقة لتعديل خصائصه. الأسهم تحرّك العنصر، وDelete تحذفه، وCtrl+D تنسخه.</p>}
           </>}
         </aside>
@@ -151,10 +171,10 @@ export default function Designer() {
         <div className="flex-1 min-w-0 rounded-box border border-line overflow-auto relative flex flex-col" style={{ background: 'repeating-conic-gradient(var(--card) 0 25%, var(--bg) 0 50%) 0 0/22px 22px' }}>
           <div className="sticky top-0 z-20 flex items-center gap-1.5 px-3 py-2 text-[12.5px] text-muted bg-bg/90 backdrop-blur border-b border-line flex-wrap">
             {free ? <>
-              {tools.map(([I, l, fn]) => <button key={l} className="btn btn-sm !px-2.5" title={l} onClick={fn}><I size={15} />{l}</button>)}
+              {menus.map(([I, l, items, upload]) => <ToolMenu key={l} icon={I} label={l} items={items} upload={upload} />)}
               <FieldMenu onPick={(k) => elAdd('field', { text: `{${k}}` })} />
-              <label className="btn btn-sm !px-2.5 cursor-pointer" title="صورة من الجهاز"><ImageIcon size={15} />صورة
-                <input type="file" accept="image/*" hidden onChange={(e) => readImage(e.target.files[0], 900, 'image/png').then((src) => elAdd('image', { src, w: 200, h: 150 })).catch(() => {})} /></label>
+              <button className="btn btn-sm !px-2.5" onClick={() => elAdd('table')}><Table2 size={15} />جدول المواد</button>
+              <button className="btn btn-sm !px-2.5" onClick={() => elAdd('total')}><Sigma size={15} />المجموع</button>
               <button className={`btn btn-sm !px-2 mr-auto ${grid ? '!border-accent text-accent' : ''}`} title="الشبكة" onClick={() => setGrid(!grid)}><Grid3x3 size={15} /></button>
             </> : <>
               <MousePointerClick size={15} className="text-accent" />انقر لتحديد أي جزء · اسحب الأجزاء ورؤوس الأعمدة والختم لتغيير أماكنها · المحدد: <b className="text-ink">{sel.startsWith('col:') ? `عمود «${d.columns.find((c) => `col:${c.key}` === sel)?.label}»` : PARTS[sel]}</b>
@@ -174,7 +194,7 @@ export default function Designer() {
       {gallery && (
         <Modal title={`اختر نقطة البداية (${Object.keys(PRESETS).length} نموذجاً جاهزاً أو تصميم حر)`} onClose={() => setGallery(false)} xl>
           <div className="grid grid-cols-4 gap-3 overflow-auto pl-1">
-            {[['blank', 'نموذج فارغ', 'ابدأ من ورقة بيضاء فيها الجدول والمجموع فقط وصمّم كل شيء بنفسك'],
+            {[['blank', 'تصميم من الصفر', 'ورقة بيضاء بأدوات كاملة: أقسام جاهزة، أشكال، إطارات، نصوص بأشكال، صور بأشكال وعدد تختاره، ومجموعات أسطر'],
               ['free', 'تصميم حر جاهز', 'نقطة بداية متكاملة بعناصر حرة قابلة للسحب والتعديل'],
               ...Object.entries(PRESETS).map(([k, p]) => [k, p.name, p.note])].map(([k, name, note]) => {
               const demo = newDesign(k);
@@ -195,6 +215,24 @@ export default function Designer() {
         </Modal>
       )}
     </Page>
+  );
+}
+
+function ToolMenu({ icon: I, label, items, upload }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative" onMouseLeave={() => setOpen(false)}>
+      <button className={`btn btn-sm !px-2.5 ${open ? '!border-accent text-accent' : ''}`} onClick={() => setOpen(!open)}><I size={15} />{label}<ChevronDown size={13} className="text-muted" /></button>
+      {open && (
+        <div className="absolute z-30 top-full right-0 pt-1">
+          <div className="box !bg-raise p-1 w-56 max-h-96 overflow-auto pop">
+            {items.map(([l, fn]) => <button key={l} className="w-full text-right px-3 h-8 rounded-ctl hover:bg-soft text-[13px]" onClick={() => { fn(); setOpen(false); }}>{l}</button>)}
+            {upload && <label className="w-full flex items-center gap-2 px-3 h-8 rounded-ctl hover:bg-soft text-[13px] cursor-pointer text-accent border-t border-line mt-1"><ImagePlus size={14} />صورة من الجهاز…
+              <input type="file" accept="image/*" hidden onChange={(e) => { upload(e.target.files[0]); setOpen(false); }} /></label>}
+          </div>
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -219,6 +257,28 @@ const Txt = ({ label, value, onChange, area, ph }) => (
     ? <textarea className="ctl" rows={3} value={value ?? ''} placeholder={ph} onChange={(e) => onChange(e.target.value)} />
     : <input className="ctl" value={value ?? ''} placeholder={ph} onChange={(e) => onChange(e.target.value)} />}</Field>
 );
+/** أسطر متعددة: كل سطر في حقل، مع إضافة وحذف وتحريك */
+function HeaderLines({ label, value, onChange, ph }) {
+  const arr = (value ?? '').split('\n');
+  const list = arr.length ? arr : [''];
+  const put = (a) => onChange(a.join('\n'));
+  return (
+    <div>
+      <span className="lbl flex justify-between"><span>{label}</span><span className="num">{list.filter((x) => x.trim()).length} سطر</span></span>
+      <div className="flex flex-col gap-1">
+        {list.map((l, i) => (
+          <div key={i} className="flex gap-1">
+            <input className="ctl !h-8 flex-1" value={l} placeholder={i === 0 ? ph?.split('\n')[0] : ''} onChange={(e) => put(list.map((x, j) => (j === i ? e.target.value : x)))} />
+            <button type="button" className="btn btn-ghost btn-sm !px-1" title="أعلى" disabled={!i} onClick={() => { const a = [...list]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; put(a); }}><ChevronUp size={14} /></button>
+            <button type="button" className="btn btn-ghost btn-sm !px-1 text-bad" title="حذف السطر" onClick={() => put(list.filter((_, j) => j !== i))}><X size={14} /></button>
+          </div>
+        ))}
+        <button type="button" className="tag h-7 border border-dashed border-line text-muted hover:text-ink self-start" onClick={() => put([...list, ''])}><Plus size={13} />سطر جديد</button>
+      </div>
+    </div>
+  );
+}
+
 const Tog = ({ label, value, onChange }) => (
   <label className="flex items-center justify-between gap-3 cursor-pointer text-[13.5px]">
     {label}
@@ -257,7 +317,7 @@ function Pic({ label, value, onChange, art, onArt }) {
   );
 }
 
-function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
+function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free, elSelected, onElSel }) {
   const gapCtl = SECTIONS[sel] && !free && (
     <div className="box !shadow-none !bg-soft/50 p-3 flex flex-col gap-2">
       <span className="flex items-center gap-2 text-[13px]"><GripHorizontal size={16} className="text-accent" />اسحب «{SECTIONS[sel]}» في الفاتورة فوق جزء آخر لتبديل ترتيبهما</span>
@@ -279,7 +339,16 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
       <Color label="اللون الثانوي" value={d.colors.secondary} onChange={(v) => set('colors.secondary', v)} />
       <Color label="لون مساعد" value={d.colors.accent} onChange={(v) => set('colors.accent', v)} />
       <Color label="لون النص" value={d.colors.ink} onChange={(v) => set('colors.ink', v)} />
+      {free && <Color label="لون خلفية الورقة" value={d.page?.bg || '#ffffff'} onChange={(v) => set('page.bg', v)} />}
+      {free && !(d.els || []).some((e) => e.type === 'table') && <p className="text-[12px] text-bad bg-bad/10 rounded-ctl px-3 py-2">أضف «جدول المواد» حتى تظهر بنود الفاتورة عند الطباعة.</p>}
+      {free && <LayerList d={d} sel={elSelected} onSel={onElSel} update={update} />}
       {!free && <Tog label="إطار حول الورقة" value={!!d.page?.border} onChange={(v) => set('page.border', v)} />}
+      {!free && <>
+        <span className="lbl !mb-0 mt-1">هوامش الورقة</span>
+        <Range label="الهامش العلوي" value={d.page?.padT ?? 34} min={0} max={200} unit=" نقطة" onChange={(v) => set('page.padT', v)} />
+        <Range label="الهامش الجانبي" value={d.page?.padX ?? 34} min={0} max={120} unit=" نقطة" onChange={(v) => set('page.padX', v)} />
+        <Range label="الهامش السفلي" value={d.page?.padB ?? 34} min={0} max={200} unit=" نقطة" onChange={(v) => set('page.padB', v)} />
+      </>}
       <StampCtl d={d} set={set} />
     </div>
   );
@@ -287,15 +356,17 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
     <div className="flex flex-col gap-3">
       <p className="text-[12px] text-muted">الحقول الفارغة تأخذ قيمتها من بيانات الورشة في الإعدادات.</p>
       <Txt label="اسم الشركة" value={d.header.name} onChange={(v) => set('header.name', v)} />
-      <Txt label="السطر الأول" value={d.header.line1} onChange={(v) => set('header.line1', v)} ph="لتصليح وتأهيل كافة أنواع الآليات" />
-      <Txt label="السطر الثاني" value={d.header.line2} onChange={(v) => set('header.line2', v)} ph="والمعدات الديزل وبيع المواد الاحتياطية" />
-      <Txt label="قائمة الخدمات (سطر لكل مجموعة)" area value={d.header.services} onChange={(v) => set('header.services', v)} ph="تعمير المكائن والكيرات - حدادة - وايرمان" />
+      <HeaderLines label="أسطر الترويسة" value={d.header.text ?? [d.header.line1, d.header.line2].filter(Boolean).join('\n')} onChange={(v) => set('header.text', v)}
+        ph={'لتصليح وتأهيل كافة أنواع الآليات\nوالمعدات الديزل وبيع المواد الاحتياطية'} />
+      <HeaderLines label="قائمة الخدمات" value={d.header.services} onChange={(v) => set('header.services', v)} ph="تعمير المكائن والكيرات - حدادة - وايرمان" />
+      <Range label="حجم نصوص الترويسة" value={Math.round((d.header.scale || 1) * 100)} min={70} max={130} step={5} unit="%" onChange={(v) => set('header.scale', v / 100)} />
+      <p className="text-[12px] text-muted -mt-1">تتسع الترويسة تلقائياً بعدد الأسطر، وتصغر خطوطها تدريجياً كلما زادت الأسطر لتبقى متناسقة.</p>
       <Txt label="العنوان" value={d.header.address} onChange={(v) => set('header.address', v)} />
       <Txt label="أرقام الهاتف" value={d.header.phones} onChange={(v) => set('header.phones', v)} />
       <Txt label="سطر الإدارة" value={d.header.manager} onChange={(v) => set('header.manager', v)} ph="بإدارة: ..." />
       <Tog label="إظهار الشعار" value={d.header.logo} onChange={(v) => set('header.logo', v)} />
       <Pic label="الصورة الأولى" value={d.header.imgLeft} onChange={(v) => set('header.imgLeft', v)} art={d.header.artLeft} onArt={(v) => set('header.artLeft', v)} />
-      {['frame', 'simple'].includes(d.template) && <Pic label="الصورة الثانية" value={d.header.imgRight} onChange={(v) => set('header.imgRight', v)} art={d.header.artRight} onArt={(v) => set('header.artRight', v)} />}
+      {['frame', 'simple', 'center', 'ribbon'].includes(layoutOf(d)) && <Pic label="الصورة الثانية" value={d.header.imgRight} onChange={(v) => set('header.imgRight', v)} art={d.header.artRight} onArt={(v) => set('header.artRight', v)} />}
     </div>
   );
   if (sel === 'meta') return (
@@ -329,6 +400,17 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
       {gapCtl}
       <Txt label="العبارة السفلية" value={d.footer.note} onChange={(v) => set('footer.note', v)} />
       <Txt label="عبارة التوقيع" value={d.footer.sign} onChange={(v) => set('footer.sign', v)} />
+      <div className="box !shadow-none p-3 flex flex-col gap-2.5">
+        <span className="font-semibold text-[13.5px]">موضع أسفل الفاتورة والمسافة تحته</span>
+        <div className="inline-flex p-0.5 gap-0.5 rounded-ctl bg-card border border-line w-full">
+          {[[false, 'بعد المجموع مباشرة'], [true, 'مثبّت في نهاية الورقة']].map(([v, l]) => (
+            <button key={l} type="button" onClick={() => set('footer.pin', v)} className={`flex-1 h-7 rounded-[6px] text-[12.5px] ${!!d.footer.pin === v ? 'bg-raise shadow-sm text-accent font-semibold' : 'text-muted'}`}>{l}</button>))}
+        </div>
+        {d.footer.pin
+          ? <Range label="المسافة أسفل الفاتورة (من حافة الورقة)" value={d.footer.bottom ?? 34} min={0} max={400} unit=" نقطة" onChange={(v) => set('footer.bottom', v)} />
+          : <Range label="المسافة بين المجموع وأسفل الفاتورة" value={d.gaps?.footer ?? 10} min={0} max={400} unit=" نقطة" onChange={(v) => set('gaps.footer', v)} />}
+        <Range label="الهامش السفلي للورقة" value={d.page?.padB ?? 34} min={0} max={200} unit=" نقطة" onChange={(v) => set('page.padB', v)} />
+      </div>
       <Tog label="إطار حول أسفل الفاتورة" value={!!d.footer.frame} onChange={(v) => set('footer.frame', v)} />
       <Tog label="خط فاصل أعلى أسفل الفاتورة" value={!!d.footer.line} onChange={(v) => set('footer.line', v)} />
       <StampCtl d={d} set={set} />
@@ -416,7 +498,8 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
 
 /* ---------- خصائص عنصر التصميم الحر ---------- */
 
-const ELNAME = { text: 'نص', image: 'صورة', shape: 'شكل', table: 'جدول المواد', total: 'المجموع', art: 'رسم' };
+const ELNAME = { text: 'نص', image: 'صورة', shape: 'شكل', table: 'جدول المواد', total: 'المجموع', art: 'رسم', frame: 'إطار', lines: 'مجموعة أسطر', gallery: 'مجموعة صور' };
+const M = 34;
 
 function ElementInspector({ el, d, up, onDel, onDup, onLayer, onBack, onTable, onTotal }) {
   const st = el.st || {};
@@ -425,10 +508,13 @@ function ElementInspector({ el, d, up, onDel, onDup, onLayer, onBack, onTable, o
     <label className="block"><span className="lbl">{label}</span>
       <input className="ctl num !h-9" type="number" min={min} max={max} value={Math.round(el[k])} onChange={(e) => up({ [k]: +e.target.value || 0 })} /></label>
   );
-  const seg = (k, opts) => (
+  const seg = (k, opts, def) => (
     <div className="inline-flex p-0.5 gap-0.5 rounded-ctl bg-card border border-line w-full">
-      {opts.map(([v, l]) => <button key={v} type="button" onClick={() => S(k)(v)} className={`flex-1 h-7 rounded-[6px] text-[12.5px] ${(st[k] ?? opts[0][0]) === v ? 'bg-raise shadow-sm text-accent font-semibold' : 'text-muted'}`}>{l}</button>)}
+      {opts.map(([v, l]) => <button key={String(v)} type="button" onClick={() => S(k)(v)} className={`flex-1 h-7 rounded-[6px] text-[12px] ${(st[k] ?? def ?? opts[0][0]) === v ? 'bg-raise shadow-sm text-accent font-semibold' : 'text-muted'}`}>{l}</button>)}
     </div>
+  );
+  const pick = (label, k, map, def) => (
+    <Field label={label}><select className="ctl" value={st[k] ?? def} onChange={(e) => S(k)(e.target.value)}>{Object.entries(map).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
   );
   const fillRow = (label, k = 'fill') => (
     <div className="flex items-center gap-2">
@@ -436,21 +522,60 @@ function ElementInspector({ el, d, up, onDel, onDup, onLayer, onBack, onTable, o
       <button type="button" className={`tag h-7 border ${!st[k] ? 'border-accent text-accent' : 'border-line text-muted'}`} onClick={() => S(k)('')}>بدون</button>
     </div>
   );
+  // تعبئة بلون واحد أو بتدرج لونين مع زاوية
+  const paint = (label = 'لون التعبئة') => <>
+    {fillRow(label)}
+    {st.fill && <>
+      <Tog label="تدرّج لوني" value={!!st.fill2} onChange={(v) => S('fill2')(v ? d.colors.accent : '')} />
+      {st.fill2 && <><Color label="اللون الثاني" value={st.fill2} onChange={S('fill2')} /><Range label="اتجاه التدرج" value={st.angle ?? 90} min={0} max={360} step={15} unit="°" onChange={S('angle')} /></>}
+    </>}
+  </>;
+  const stroke = (max = 10) => <>
+    <Range label="سُمك الإطار" value={st.sw || 0} min={0} max={max} step={0.5} onChange={S('sw')} />
+    {!!st.sw && <><Color label="لون الإطار" value={st.stroke || '#333333'} onChange={S('stroke')} />
+      {seg('dash', [[false, 'متصل'], ['dash', 'متقطع'], ['dot', 'منقط']])}</>}
+  </>;
+  const common = <>
+    <Range label="الدوران" value={st.rot || 0} min={-180} max={180} unit="°" onChange={S('rot')} />
+    <Range label="الظل" value={st.shadow || 0} min={0} max={12} onChange={S('shadow')} />
+    <Range label="الشفافية" value={Math.round((st.opacity ?? 1) * 100)} min={5} max={100} unit="%" onChange={(v) => S('opacity')(v / 100)} />
+  </>;
+  // ضبط المحاذاة نسبة إلى هوامش الورقة
+  const align = [
+    [AlignStartHorizontal, 'محاذاة لليمين', { x: PAGE.w - M - el.w }], [AlignCenterHorizontal, 'توسيط أفقي', { x: Math.round((PAGE.w - el.w) / 2) }], [AlignEndHorizontal, 'محاذاة لليسار', { x: M }],
+    [AlignStartVertical, 'إلى الأعلى', { y: M }], [AlignCenterVertical, 'توسيط عمودي', { y: Math.round((PAGE.h - el.h) / 2) }], [AlignEndVertical, 'إلى الأسفل', { y: PAGE.h - M - el.h }],
+    [RectangleHorizontal, 'بعرض الورقة بين الهوامش', { x: M, w: PAGE.w - M * 2 }],
+  ];
+  const lines = (el.text || '').split('\n');
+  const setCount = (n) => {
+    const a = [...lines];
+    while (a.length < n) a.push(`سطر ${a.length + 1}`);
+    up({ text: a.slice(0, Math.max(1, n)).join('\n') });
+  };
+  const imgSrc = (v, on) => (
+    <div className="flex gap-2 items-center">
+      <select className="ctl flex-1" value={['logo', 'tax_front', 'tax_back', 'stamp'].includes(v) ? v : v ? 'custom' : ''} onChange={(e) => e.target.value !== 'custom' && on(e.target.value)}>
+        <option value="">— فارغ —</option><option value="logo">شعار الورشة</option><option value="stamp">الختم</option><option value="tax_front">الهوية الضريبية (وجه)</option><option value="tax_back">الهوية الضريبية (ظهر)</option><option value="custom">صورة مرفوعة</option>
+      </select>
+      <label className="btn btn-sm !px-2 cursor-pointer" title="رفع صورة"><ImagePlus size={15} />
+        <input type="file" accept="image/*" hidden onChange={(e) => readImage(e.target.files[0], 1000, 'image/png').then(on).catch(() => {})} /></label>
+    </div>
+  );
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between">
         <button className="btn btn-ghost btn-sm !px-1.5" onClick={onBack}><ChevronRight size={16} />خصائص الورقة</button>
-        <span className="tag bg-soft text-accent">{ELNAME[el.type]}</span>
+        <span className="tag bg-soft text-accent">{ELNAME[el.type]}{el.type === 'shape' && el.shape ? ` · ${SHAPES[el.shape] || ''}` : ''}</span>
       </div>
-      <div className="flex gap-1">
+      <div className="flex gap-1 flex-wrap">
         <button className="btn btn-sm !px-2" title="إلى الأمام" onClick={() => onLayer(1)}><ArrowUpToLine size={15} /></button>
         <button className="btn btn-sm !px-2" title="إلى الخلف" onClick={() => onLayer(-1)}><ArrowDownToLine size={15} /></button>
-        <button className="btn btn-sm !px-2" title="توسيط أفقي في الورقة" onClick={() => up({ x: Math.round((PAGE.w - el.w) / 2) })}><AlignCenterHorizontal size={15} /></button>
         <button className="btn btn-sm !px-2" title={el.lock ? 'فك القفل' : 'قفل العنصر'} onClick={() => up({ lock: !el.lock })}>{el.lock ? <Lock size={15} /> : <Unlock size={15} />}</button>
         <button className="btn btn-sm !px-2" title="نسخ (Ctrl+D)" onClick={onDup}><Copy size={15} /></button>
         <button className="btn btn-sm !px-2 text-bad mr-auto" title="حذف (Delete)" onClick={onDel}><Trash2 size={15} /></button>
       </div>
+      <div className="flex gap-1 flex-wrap">{align.map(([I, t, p]) => <button key={t} className="btn btn-sm !px-2" title={t} onClick={() => up(p)}><I size={15} /></button>)}</div>
       <div className="grid grid-cols-4 gap-2">{num('x', 'س')}{num('y', 'ص')}{num('w', 'العرض', 4)}{num('h', 'الارتفاع', 2)}</div>
 
       {el.type === 'text' && <>
@@ -460,28 +585,82 @@ function ElementInspector({ el, d, up, onDel, onDup, onLayer, onBack, onTable, o
         <select className="ctl" value="" onChange={(e) => e.target.value && up({ text: `${el.text || ''}{${e.target.value}}` })}>
           <option value="">+ إدراج حقل بيانات…</option>{Object.entries(TOKENS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        <Range label="حجم الخط" value={st.size || 15} min={8} max={72} onChange={S('size')} />
-        {seg('weight', [[600, 'عادي'], [400, 'رفيع'], [800, 'عريض']])}
+        {pick('شكل النص', 'shape', TEXT_SHAPES, 'none')}
+        {st.shape === 'box' && <Txt label="عنوان الصندوق" value={st.title} onChange={S('title')} />}
+        <Field label="الخط"><select className="ctl" value={st.font || ''} onChange={(e) => S('font')(e.target.value)}><option value="">خط النموذج</option>{FONTS.map((f) => <option key={f}>{f}</option>)}</select></Field>
+        <Range label="حجم الخط" value={st.size || 15} min={8} max={90} onChange={S('size')} />
+        {seg('weight', [[400, 'رفيع'], [600, 'عادي'], [700, 'عريض'], [800, 'أعرض']], 600)}
         {seg('align', [['right', 'يمين'], ['center', 'وسط'], ['left', 'يسار']])}
         {seg('valign', [['center', 'منتصف'], ['top', 'أعلى'], ['bottom', 'أسفل']])}
+        <div className="grid grid-cols-2 gap-2">
+          <Range label="تباعد الأحرف" value={st.ls || 0} min={-2} max={12} step={0.5} onChange={S('ls')} />
+          <Range label="ارتفاع السطر" value={st.lh || 1.35} min={0.9} max={2.4} step={0.05} onChange={S('lh')} />
+        </div>
         <Color label="لون النص" value={st.color || '#1a1a1a'} onChange={S('color')} />
-        {fillRow('لون الخلفية')}
-        <Range label="سُمك الإطار" value={st.sw || 0} min={0} max={8} step={0.5} onChange={S('sw')} />
-        {!!st.sw && <Color label="لون الإطار" value={st.stroke || '#333333'} onChange={S('stroke')} />}
-        <Range label="استدارة الزوايا" value={st.radius || 0} min={0} max={60} onChange={S('radius')} />
+        {paint('لون الخلفية')}
+        {stroke(8)}
+        {!['pill', 'circle', 'ribbon', 'tag', 'slant'].includes(st.shape) && <Range label="استدارة الزوايا" value={st.radius || 0} min={0} max={60} onChange={S('radius')} />}
+        <Range label="حدّ حول الأحرف" value={st.outline || 0} min={0} max={3} step={0.25} onChange={S('outline')} />
+        {!!st.outline && <Color label="لون حدّ الأحرف" value={st.outlineColor || '#000000'} onChange={S('outlineColor')} />}
+        <Tog label="ظل للنص" value={!!st.tshadow} onChange={S('tshadow')} />
         <Tog label="خط منقط أسفل النص" value={!!st.borderBottom} onChange={(v) => S('borderBottom')(v ? 1 : 0)} />
       </>}
 
-      {el.type === 'image' && <>
-        <Field label="مصدر الصورة">
-          <select className="ctl" value={['logo', 'tax_front', 'tax_back'].includes(el.src) ? el.src : 'custom'} onChange={(e) => e.target.value !== 'custom' && up({ src: e.target.value })}>
-            <option value="logo">شعار الورشة</option><option value="tax_front">الهوية الضريبية (وجه)</option><option value="tax_back">الهوية الضريبية (ظهر)</option><option value="custom">صورة مرفوعة</option>
-          </select>
+      {el.type === 'lines' && <>
+        <Field label="الأسطر (سطر لكل فقرة، وتقبل حقول البيانات)">
+          <textarea className="ctl" rows={5} value={el.text} onChange={(e) => up({ text: e.target.value })} />
         </Field>
-        <Pic label="رفع صورة" value={['logo', 'tax_front', 'tax_back'].includes(el.src) ? '' : el.src} onChange={(v) => up({ src: v || 'logo' })} />
+        <div className="flex items-center gap-2">
+          <span className="lbl !mb-0 flex-1">عدد الأسطر في المجموعة</span>
+          <button className="btn btn-sm !px-2" onClick={() => setCount(lines.length - 1)}><Minus size={14} /></button>
+          <span className="num font-bold w-8 text-center">{lines.length}</span>
+          <button className="btn btn-sm !px-2" onClick={() => setCount(lines.length + 1)}><Plus size={14} /></button>
+        </div>
+        <Range label="عدد الأعمدة" value={st.cols || 1} min={1} max={4} onChange={S('cols')} />
+        {(st.cols || 1) > 1 && seg('flow', [['row', 'توزيع أفقي'], ['col', 'توزيع عمودي']])}
+        {pick('علامة السطر', 'bullet', BULLETS, 'dot')}
+        {st.bullet !== 'none' && <Color label="لون العلامة" value={st.bulletColor || st.color || '#1a1a1a'} onChange={S('bulletColor')} />}
+        {seg('sep', [['none', 'بلا فواصل'], ['line', 'خط'], ['dot', 'منقط']])}
+        <Range label="حجم الخط" value={st.size || 14} min={8} max={40} onChange={S('size')} />
+        {seg('weight', [[400, 'رفيع'], [600, 'عادي'], [700, 'عريض'], [800, 'أعرض']], 600)}
+        {seg('align', [['right', 'يمين'], ['center', 'وسط'], ['left', 'يسار']])}
+        <div className="grid grid-cols-2 gap-2">
+          <Range label="المسافة بين الأسطر" value={st.gap ?? 2} min={0} max={30} onChange={S('gap')} />
+          <Range label="ارتفاع السطر" value={st.lh || 1.45} min={0.9} max={2.4} step={0.05} onChange={S('lh')} />
+        </div>
+        <Color label="لون النص" value={st.color || '#1a1a1a'} onChange={S('color')} />
+        {paint('لون الخلفية')}
+      </>}
+
+      {el.type === 'image' && <>
+        <Field label="مصدر الصورة">{imgSrc(el.src, (v) => up({ src: v || 'logo' }))}</Field>
+        {pick('شكل الصورة', 'mask', MASKS, 'none')}
         {seg('fit', [['contain', 'احتواء'], ['cover', 'ملء']])}
-        <Range label="استدارة الزوايا" value={st.radius || 0} min={0} max={200} onChange={S('radius')} />
-        <Range label="سُمك الإطار" value={st.sw || 0} min={0} max={8} onChange={S('sw')} />
+        {(st.mask === 'rounded' || !st.mask || st.mask === 'none') && <Range label="استدارة الزوايا" value={st.radius || 0} min={0} max={200} onChange={S('radius')} />}
+        {fillRow('خلفية الصورة')}
+        <Range label="سُمك الإطار" value={st.sw || 0} min={0} max={12} onChange={S('sw')} />
+        {!!st.sw && <Color label="لون الإطار" value={st.stroke || '#333333'} onChange={S('stroke')} />}
+        <Tog label="أبيض وأسود" value={!!st.gray} onChange={S('gray')} />
+        <Range label="السطوع" value={Math.round((st.bright || 1) * 100)} min={40} max={160} step={5} unit="%" onChange={(v) => S('bright')(v / 100)} />
+      </>}
+
+      {el.type === 'gallery' && <>
+        <div className="flex items-center gap-2">
+          <span className="lbl !mb-0 flex-1">عدد الصور</span>
+          <button className="btn btn-sm !px-2" onClick={() => up({ count: Math.max(1, (el.count || 1) - 1) })}><Minus size={14} /></button>
+          <span className="num font-bold w-8 text-center">{el.count || 1}</span>
+          <button className="btn btn-sm !px-2" onClick={() => up({ count: Math.min(12, (el.count || 1) + 1) })}><Plus size={14} /></button>
+        </div>
+        <Range label="عدد الأعمدة" value={Math.min(st.cols || el.count || 1, el.count || 1)} min={1} max={Math.max(1, el.count || 1)} onChange={S('cols')} />
+        <Range label="المسافة بين الصور" value={st.gap ?? 8} min={0} max={40} onChange={S('gap')} />
+        {Array.from({ length: el.count || 1 }, (_, i) => (
+          <Field key={i} label={`الصورة ${i + 1}`}>{imgSrc(el.imgs?.[i], (v) => { const a = [...(el.imgs || [])]; a[i] = v; up({ imgs: a }); })}</Field>
+        ))}
+        {pick('شكل الصور', 'mask', MASKS, 'rounded')}
+        {seg('fit', [['cover', 'ملء'], ['contain', 'احتواء']])}
+        <Range label="سُمك الإطار" value={st.sw || 0} min={0} max={10} onChange={S('sw')} />
+        {!!st.sw && <Color label="لون الإطار" value={st.stroke || '#333333'} onChange={S('stroke')} />}
+        <Tog label="أبيض وأسود" value={!!st.gray} onChange={S('gray')} />
       </>}
 
       {el.type === 'art' && <>
@@ -490,17 +669,62 @@ function ElementInspector({ el, d, up, onDel, onDup, onLayer, onBack, onTable, o
       </>}
 
       {el.type === 'shape' && <>
-        {fillRow(el.shape === 'line' ? 'لون الخط' : 'لون التعبئة')}
-        {el.shape !== 'line' && <>
-          <Range label="سُمك الإطار" value={st.sw || 0} min={0} max={10} step={0.5} onChange={S('sw')} />
-          {!!st.sw && <><Color label="لون الإطار" value={st.stroke || '#333333'} onChange={S('stroke')} /><Tog label="إطار متقطع" value={!!st.dash} onChange={S('dash')} /></>}
-          {el.shape === 'rect' && <Range label="استدارة الزوايا" value={st.radius || 0} min={0} max={120} onChange={S('radius')} />}
+        <Field label="الشكل"><select className="ctl" value={el.shape || 'rect'} onChange={(e) => up({ shape: e.target.value })}>{Object.entries(SHAPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        {paint(el.shape === 'line' || el.shape === 'vline' ? 'لون الخط' : 'لون التعبئة')}
+        {!['line', 'vline'].includes(el.shape) && <>
+          {stroke()}
+          {el.shape === 'rect' && <><Range label="استدارة الزوايا" value={st.radius || 0} min={0} max={200} onChange={S('radius')} /><Tog label="إطار مزدوج" value={!!st.double} onChange={S('double')} /></>}
         </>}
       </>}
 
-      {el.type === 'table' && <button className="btn" onClick={onTable}><Table2 size={15} />الأعمدة والرؤوس وقفل الفاتورة</button>}
+      {el.type === 'frame' && <>
+        <Field label="نوع الإطار"><select className="ctl" value={el.frame || 'single'} onChange={(e) => up({ frame: e.target.value })}>{Object.entries(FRAMES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Color label="لون الإطار" value={st.stroke || '#1F3A68'} onChange={S('stroke')} />
+        {['double', 'rounded', 'ornate'].includes(el.frame) && <Color label="لون الخط الداخلي" value={st.stroke2 || st.stroke || '#1F3A68'} onChange={S('stroke2')} />}
+        <Range label="سُمك الخط" value={st.sw || 2} min={0.5} max={12} step={0.5} onChange={S('sw')} />
+        {['double', 'thick', 'rounded', 'ornate'].includes(el.frame) && <Range label="المسافة بين الخطين" value={st.gap ?? 5} min={1} max={30} onChange={S('gap')} />}
+        <Range label="استدارة الزوايا" value={st.radius || 0} min={0} max={80} onChange={S('radius')} />
+        {fillRow('لون الخلفية')}
+        <button className="btn btn-sm" onClick={() => up({ x: 16, y: 16, w: PAGE.w - 32, h: PAGE.h - 32 })}>بحجم الصفحة كاملة</button>
+      </>}
+
+      {el.type === 'table' && <>
+        <div className="flex items-center gap-2">
+          <span className="lbl !mb-0 flex-1">عدد أسطر الجدول في الصفحة</span>
+          <button className="btn btn-sm !px-2" onClick={() => up({ h: Math.max(38 + ROW_H * 3, el.h - ROW_H) })}><Minus size={14} /></button>
+          <span className="num font-bold w-8 text-center">{Math.max(3, Math.floor((el.h - 38) / ROW_H))}</span>
+          <button className="btn btn-sm !px-2" onClick={() => up({ h: 38 + ROW_H * (Math.floor((el.h - 38) / ROW_H) + 1) })}><Plus size={14} /></button>
+        </div>
+        <button className="btn" onClick={onTable}><Table2 size={15} />الأعمدة والرؤوس وقفل الفاتورة</button>
+      </>}
       {el.type === 'total' && <button className="btn" onClick={onTotal}><Sigma size={15} />عبارة المجموع والكتابة بالحروف</button>}
-      {el.type !== 'table' && el.type !== 'total' && <Range label="الشفافية" value={Math.round((st.opacity ?? 1) * 100)} min={5} max={100} unit="%" onChange={(v) => S('opacity')(v / 100)} />}
+      {el.type !== 'table' && el.type !== 'total' && common}
+    </div>
+  );
+}
+
+/** قائمة طبقات التصميم: لاختيار العناصر المتراكبة وترتيبها */
+function LayerList({ d, sel, onSel, update }) {
+  const els = d.els || [];
+  const label = (e) => {
+    const t = (e.text || '').replace(/\n/g, ' ').trim();
+    return `${ELNAME[e.type] || e.type}${e.type === 'shape' ? ` · ${SHAPES[e.shape] || ''}` : ''}${t ? ` · ${t.slice(0, 22)}` : ''}`;
+  };
+  const move = (i, dir) => update((x) => { const a = x.els; const j = i + dir; if (j < 0 || j >= a.length) return x; [a[i], a[j]] = [a[j], a[i]]; return x; });
+  return (
+    <div className="box !shadow-none p-2">
+      <span className="lbl flex items-center gap-1.5 px-1"><Layers size={14} />عناصر التصميم ({els.length}) — الأعلى يظهر فوق غيره</span>
+      <div className="flex flex-col gap-0.5 max-h-64 overflow-auto">
+        {[...els].map((e, i) => ({ e, i })).reverse().map(({ e, i }) => (
+          <div key={e.id} className={`flex items-center gap-1 px-2 h-8 rounded-ctl text-[12.5px] cursor-pointer ${sel === e.id ? 'bg-soft text-accent' : 'hover:bg-raise'}`} onClick={() => onSel(e.id)}>
+            <span className="flex-1 truncate">{label(e)}</span>
+            {e.lock && <Lock size={12} className="text-muted" />}
+            <button className="text-muted hover:text-ink" title="للأعلى" onClick={(x) => { x.stopPropagation(); move(i, 1); }}><ChevronUp size={14} /></button>
+            <button className="text-muted hover:text-ink" title="للأسفل" onClick={(x) => { x.stopPropagation(); move(i, -1); }}><ChevronDown size={14} /></button>
+          </div>
+        ))}
+        {!els.length && <p className="text-[12px] text-muted p-2 leading-6">الورقة فارغة. ابدأ من «أقسام جاهزة» أو أضف الأشكال والإطارات والنصوص والصور من الشريط أعلى الورقة.</p>}
+      </div>
     </div>
   );
 }

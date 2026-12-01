@@ -188,7 +188,9 @@ function Sel({ k, children, style, block = true, group }) {
 function useH(d, s) {
   const h = d.header;
   return {
-    name: h.name || s.company || 'اسم الشركة', line1: h.line1, line2: h.line2, services: h.services,
+    name: h.name || s.company || 'اسم الشركة', services: h.services,
+    // أسطر الترويسة: أي عدد من الأسطر، سطر لكل سطر
+    lines: (h.text ?? [h.line1, h.line2].filter(Boolean).join('\n')).split('\n').map((x) => x.trim()).filter(Boolean),
     address: h.address || s.address, phones: h.phones || s.phone, manager: h.manager || (s.manager && `المدير المفوض: ${s.manager}`),
     tax: s.tax_no && `الرقم الضريبي: ${s.tax_no}`,
     logo: h.logo && s.logo, left: h.imgLeft, right: h.imgRight, artL: h.artLeft, artR: h.artRight,
@@ -215,7 +217,14 @@ function Header({ d, s }) {
 function HeaderBody({ d, s }) {
   const h = useH(d, s), { primary: P, secondary: S, accent: A } = d.colors, t = layoutOf(d);
   const info = [h.address, h.phones && `هاتف: ${h.phones}`, h.manager, h.tax].filter(Boolean);
-  const lines = [h.line1, h.line2].filter(Boolean);
+  // الخدمات تظهر أسطراً إضافية في كل الترويسات، وتصغر الخطوط تدريجياً كلما زادت الأسطر حتى تتناسب الترويسة
+  const svc = (h.services || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const own = ['center', 'pills', 'services'].includes(t);
+  const lines = own ? h.lines : [...h.lines, ...svc];
+  const n = lines.length + (own ? svc.length : 0);
+  const sc = d.header.scale || 1;
+  const k = (n <= 2 ? 1 : Math.max(0.8, 1 - (n - 2) * 0.05)) * sc;
+  const kn = (n <= 2 ? 1 : Math.max(0.82, 1 - (n - 2) * 0.04)) * sc;
   const logo = h.logo && <img src={h.logo} alt="" style={{ width: 70, height: 70, objectFit: 'contain' }} />;
 
   if (t === 'center') return (
@@ -224,9 +233,9 @@ function HeaderBody({ d, s }) {
         <Img src={h.right} art={h.artR} c={P} w={120} />
         <div style={{ flex: 1, textAlign: 'center' }}>
           {logo && <div style={{ display: 'flex', justifyContent: 'center' }}>{logo}</div>}
-          <div style={{ fontSize: 38, fontWeight: 800, color: P, lineHeight: 1.15 }}>{h.name}</div>
-          {lines.map((l, i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: i ? '#333' : S }}>{l}</div>)}
-          {h.services && <div style={{ fontSize: 13.5, fontWeight: 600, color: '#444' }}>{h.services.replace(/\n/g, ' — ')}</div>}
+          <div style={{ fontSize: 38 * kn, fontWeight: 800, color: P, lineHeight: 1.15 }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 15 * k, fontWeight: 700, color: i ? '#333' : S }}>{l}</div>)}
+          {svc.map((l, i) => <div key={i} style={{ fontSize: 13.5 * k, fontWeight: 600, color: '#444' }}>{l}</div>)}
         </div>
         <Img src={h.left} art={h.artL} c={P} w={120} />
       </div>
@@ -238,8 +247,8 @@ function HeaderBody({ d, s }) {
     <div style={{ display: 'flex', border: `2px solid ${P}`, borderRadius: 10, overflow: 'hidden', minHeight: 120 }}>
       <div style={{ flex: 1.35, background: P, color: '#fff', padding: '14px 18px 14px 40px', clipPath: 'polygon(0 0, 100% 0, 100% 100%, 9% 100%)', display: 'flex', alignItems: 'center', gap: 12 }}>
         {logo}
-        <div><div style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.1 }}>{h.name}</div>
-          {lines.map((l, i) => <div key={i} style={{ fontSize: 14, fontWeight: 600, opacity: 0.9 }}>{l}</div>)}</div>
+        <div><div style={{ fontSize: 34 * kn, fontWeight: 800, lineHeight: 1.1 }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 14 * k, fontWeight: 600, opacity: 0.9 }}>{l}</div>)}</div>
       </div>
       <div style={{ flex: 1, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{ flex: 1, fontSize: 13, fontWeight: 700, lineHeight: 1.8 }}>
@@ -258,8 +267,8 @@ function HeaderBody({ d, s }) {
         {h.logo ? <img src={h.logo} alt="" style={{ width: 100, height: 100, objectFit: 'contain', background: '#fff', borderRadius: 10, padding: 6 }} /> : <Img src={h.left} art={h.artL} c="#ffffff" w={120} />}
       </div>
       <div style={{ flex: 1, padding: '12px 18px' }}>
-        <div style={{ fontSize: 36, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
-        {lines.map((l, i) => <div key={i} style={{ fontSize: 14.5, fontWeight: 700, color: i ? '#333' : S }}>{l}</div>)}
+        <div style={{ fontSize: 36 * kn, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
+        {lines.map((l, i) => <div key={i} style={{ fontSize: 14.5 * k, fontWeight: 700, color: i ? '#333' : S }}>{l}</div>)}
         <div style={{ display: 'flex', gap: 18, borderTop: `2px solid ${A}`, marginTop: 8, paddingTop: 5, fontSize: 13, fontWeight: 700 }}>
           {info.map((x, i) => <span key={i}>{x}</span>)}
         </div>
@@ -272,9 +281,9 @@ function HeaderBody({ d, s }) {
         {h.logo ? <img src={h.logo} alt="" style={{ width: '78%', height: '78%', objectFit: 'contain' }} /> : <Art kind={h.artL === 'none' ? 'truck' : h.artL} c={P} w={92} />}
       </div>
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 36, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
+        <div style={{ fontSize: 36 * kn, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
         <div style={{ height: 5, width: '55%', background: A, borderRadius: 4, margin: '6px 0' }} />
-        {lines.map((l, i) => <div key={i} style={{ fontSize: 14.5, fontWeight: 700 }}>{l}</div>)}
+        {lines.map((l, i) => <div key={i} style={{ fontSize: 14.5 * k, fontWeight: 700 }}>{l}</div>)}
       </div>
       <div style={{ borderRight: `3px solid ${S}`, paddingRight: 12, fontSize: 13, fontWeight: 700, lineHeight: 1.9, minWidth: 190 }}>
         {info.map((x, i) => <div key={i}>{x}</div>)}
@@ -286,8 +295,8 @@ function HeaderBody({ d, s }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <Img src={h.right} art={h.artR} c={S} w={110} />
         <div style={{ flex: 1 }}>
-          <div style={{ display: 'inline-block', background: P, color: '#fff', fontSize: 32, fontWeight: 800, padding: '4px 64px', clipPath: 'polygon(0 0, 100% 0, 94% 50%, 100% 100%, 0 100%, 6% 50%)' }}>{h.name}</div>
-          {lines.map((l, i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, marginTop: 3, color: i ? '#333' : S }}>{l}</div>)}
+          <div style={{ display: 'inline-block', background: P, color: '#fff', fontSize: 32 * kn, fontWeight: 800, padding: '4px 64px', clipPath: 'polygon(0 0, 100% 0, 94% 50%, 100% 100%, 0 100%, 6% 50%)' }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 15 * k, fontWeight: 700, marginTop: 3, color: i ? '#333' : S }}>{l}</div>)}
         </div>
         {logo}<Img src={h.left} art={h.artL} c={S} w={110} />
       </div>
@@ -299,8 +308,8 @@ function HeaderBody({ d, s }) {
     return (
       <div style={{ display: 'grid', gridTemplateColumns: '1.7fr 1fr 130px', gridTemplateRows: 'auto auto auto' }}>
         <div style={{ ...cell, gridRow: 'span 3', borderLeft: 0, padding: '10px 14px' }}>
-          <div style={{ fontSize: 34, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
-          {lines.map((l, i) => <div key={i} style={{ fontSize: 14, color: i ? '#333' : S }}>{l}</div>)}
+          <div style={{ fontSize: 34 * kn, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 14 * k, color: i ? '#333' : S }}>{l}</div>)}
         </div>
         <div style={{ ...cell, borderBottom: 0 }}><span style={{ color: S }}>هاتف: </span><span style={{ direction: 'ltr', display: 'inline-block' }}>{h.phones}</span></div>
         <div style={{ ...cell, gridRow: 'span 3', borderRight: 0, display: 'grid', placeItems: 'center', background: `${A}33` }}>{h.logo ? logo : <Img src={h.left} art={h.artL} c={P} w={110} />}</div>
@@ -313,8 +322,8 @@ function HeaderBody({ d, s }) {
     <div>
       <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>{logo}
-          <div><div style={{ fontSize: 30, fontWeight: 700, color: P, letterSpacing: 0.3 }}>{h.name}</div>
-            {lines.map((l, i) => <div key={i} style={{ fontSize: 13, color: '#666' }}>{l}</div>)}</div></div>
+          <div><div style={{ fontSize: 30 * kn, fontWeight: 700, color: P, letterSpacing: 0.3 }}>{h.name}</div>
+            {lines.map((l, i) => <div key={i} style={{ fontSize: 13 * k, color: '#666' }}>{l}</div>)}</div></div>
         <div style={{ textAlign: 'left', fontSize: 12.5, color: '#555', lineHeight: 1.7 }}>{info.map((x, i) => <div key={i}>{x}</div>)}</div>
       </div>
       <div style={{ height: 1, background: P, marginTop: 10 }} /><div style={{ height: 3, width: 70, background: A, marginTop: 3 }} />
@@ -323,8 +332,8 @@ function HeaderBody({ d, s }) {
   if (t === 'wave') return (
     <div style={{ borderRadius: 10, overflow: 'hidden', border: `1.5px solid ${P}` }}>
       <div style={{ background: `linear-gradient(120deg, ${P}, ${A})`, color: '#fff', padding: '12px 18px 30px', position: 'relative', display: 'flex', alignItems: 'center', gap: 14 }}>
-        <div style={{ flex: 1 }}><div style={{ fontSize: 36, fontWeight: 800, lineHeight: 1.1 }}>{h.name}</div>
-          {lines.map((l, i) => <div key={i} style={{ fontSize: 14.5, fontWeight: 600, opacity: 0.92 }}>{l}</div>)}</div>
+        <div style={{ flex: 1 }}><div style={{ fontSize: 36 * kn, fontWeight: 800, lineHeight: 1.1 }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 14.5 * k, fontWeight: 600, opacity: 0.92 }}>{l}</div>)}</div>
         {logo}<Img src={h.left} art={h.artL} c="#ffffff" w={130} />
         <svg viewBox="0 0 800 40" preserveAspectRatio="none" style={{ position: 'absolute', bottom: -1, left: 0, width: '100%', height: 26 }}>
           <path d="M0 22 C 140 0, 260 40, 400 20 S 660 0, 800 18 V40 H0 Z" fill="#fff" /></svg>
@@ -336,8 +345,8 @@ function HeaderBody({ d, s }) {
     <div style={{ borderRadius: 6, overflow: 'hidden', border: `2px solid ${P}` }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 16px', background: `linear-gradient(90deg, ${A}22, ${P}18)` }}>
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 36, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
-          {lines.map((l, i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: i ? '#222' : S }}>{l}</div>)}
+          <div style={{ fontSize: 36 * kn, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 15 * k, fontWeight: 700, color: i ? '#222' : S }}>{l}</div>)}
         </div>
         {logo}<Img src={h.left} art={h.artL} c={P} />
       </div>
@@ -350,8 +359,8 @@ function HeaderBody({ d, s }) {
     <div>
       <div style={{ display: 'flex', alignItems: 'stretch', gap: 10 }}>
         <div style={{ flex: 1 }}>
-          <div style={{ background: P, padding: '8px 22px', clipPath: 'polygon(0 0, 100% 0, 100% 100%, 9% 100%)', fontSize: 38, fontWeight: 800, color: d.colors.ink }}>{h.name}</div>
-          {lines.map((l, i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, marginTop: 4, color: i ? S : d.colors.ink }}>{l}</div>)}
+          <div style={{ background: P, padding: '8px 22px', clipPath: 'polygon(0 0, 100% 0, 100% 100%, 9% 100%)', fontSize: 38 * kn, fontWeight: 800, color: d.colors.ink }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 15 * k, fontWeight: 700, marginTop: 4, color: i ? S : d.colors.ink }}>{l}</div>)}
         </div>
         <div style={{ width: 46, display: 'flex', flexDirection: 'column', gap: 6, justifyContent: 'center' }}>
           {[0, 1, 2, 3, 4].map((i) => <span key={i} style={{ height: 7, background: S, transform: 'skewX(-25deg)' }} />)}
@@ -367,8 +376,8 @@ function HeaderBody({ d, s }) {
     <div style={{ border: `2px solid ${P}`, borderRadius: 18, padding: '10px 18px', display: 'flex', alignItems: 'center', gap: 12 }}>
       <Img src={h.right} art={h.artR} c="#3a3a3a" w={120} />
       <div style={{ flex: 1, textAlign: 'center' }}>
-        <div style={{ fontSize: 36, fontWeight: 800, color: P, lineHeight: 1.15 }}>{h.name}</div>
-        {lines.map((l, i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: S }}>{l}</div>)}
+        <div style={{ fontSize: 36 * kn, fontWeight: 800, color: P, lineHeight: 1.15 }}>{h.name}</div>
+        {lines.map((l, i) => <div key={i} style={{ fontSize: 15 * k, fontWeight: 700, color: S }}>{l}</div>)}
         <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2 }}>{[h.address, h.phones && `موبايل: ${h.phones}`].filter(Boolean).join(' / ')}</div>
       </div>
       {logo}<Img src={h.left} art={h.artL} c="#3a3a3a" w={120} />
@@ -377,9 +386,9 @@ function HeaderBody({ d, s }) {
   if (t === 'pills') return (
     <div style={{ border: `2px solid ${S}`, borderRadius: 12, padding: '10px 16px', display: 'flex', alignItems: 'center', gap: 14 }}>
       <div style={{ flex: 1, textAlign: 'center' }}>
-        <div style={{ display: 'inline-block', background: P, border: `2px solid ${S}`, borderRadius: 10, padding: '2px 26px', fontSize: 32, fontWeight: 800, color: S }}>{h.name}</div>
-        {lines.map((l, i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{l}</div>)}
-        {h.services && <div style={{ fontSize: 14, fontWeight: 700, color: d.colors.accent }}>{h.services}</div>}
+        <div style={{ display: 'inline-block', background: P, border: `2px solid ${S}`, borderRadius: 10, padding: '2px 26px', fontSize: 32 * kn, fontWeight: 800, color: S }}>{h.name}</div>
+        {lines.map((l, i) => <div key={i} style={{ fontSize: 15 * k, fontWeight: 700, marginTop: 2 }}>{l}</div>)}
+        {svc.map((l, i) => <div key={i} style={{ fontSize: 14 * k, fontWeight: 700, color: d.colors.accent }}>{l}</div>)}
       </div>
       <div style={{ textAlign: 'center' }}>
         {logo}<Img src={h.left} art={h.artL} c="#2f8f8f" w={150} />
@@ -391,10 +400,10 @@ function HeaderBody({ d, s }) {
   if (t === 'services') return (
     <div style={{ border: `2px solid #222`, borderRadius: 14, padding: '10px 16px' }}>
       <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-        <div style={{ fontSize: 38, fontWeight: 800, color: P, lineHeight: 1.1, flex: '0 1 42%', textAlign: 'center' }}>{h.name}</div>
+        <div style={{ fontSize: 38 * kn, fontWeight: 800, color: P, lineHeight: 1.1, flex: '0 1 42%', textAlign: 'center' }}>{h.name}</div>
         <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
-          {lines.map((l, i) => <div key={i} style={{ fontSize: 14, fontWeight: 700 }}>{l}</div>)}
-          {(h.services || '').split('\n').filter(Boolean).map((l, i) => <div key={i} style={{ fontSize: 14.5, fontWeight: 700, color: S }}>{l}</div>)}
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 14 * k, fontWeight: 700 }}>{l}</div>)}
+          {(h.services || '').split('\n').filter(Boolean).map((l, i) => <div key={i} style={{ fontSize: 14.5 * k, fontWeight: 700, color: S }}>{l}</div>)}
         </div>
         {logo}<Img src={h.left} art={h.artL} c={P} w={120} />
       </div>
@@ -408,8 +417,8 @@ function HeaderBody({ d, s }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <Img src={h.right} art={h.artR} c={S} w={130} />
         <div style={{ flex: 1, textAlign: 'center' }}>
-          <div style={{ fontSize: 36, fontWeight: 800, color: P, lineHeight: 1.15 }}>{h.name}</div>
-          {lines.length > 0 && <div style={{ background: `linear-gradient(90deg, transparent, ${S}, transparent)`, color: '#fff', fontWeight: 700, fontSize: 14.5, padding: '2px 10px' }}>{lines.map((l, i) => <div key={i}>{l}</div>)}</div>}
+          <div style={{ fontSize: 36 * kn, fontWeight: 800, color: P, lineHeight: 1.15 }}>{h.name}</div>
+          {lines.length > 0 && <div style={{ background: `linear-gradient(90deg, transparent, ${S}, transparent)`, color: '#fff', fontWeight: 700, fontSize: 14.5 * k, padding: '2px 10px' }}>{lines.map((l, i) => <div key={i}>{l}</div>)}</div>}
           <div style={{ display: 'inline-block', marginTop: 4, border: `1.5px solid ${P}`, borderRadius: 20, padding: '0 16px', fontWeight: 700, fontSize: 13 }}>
             <span style={{ direction: 'ltr', display: 'inline-block' }}>{h.phones}</span> {h.address && `— ${h.address}`}</div>
         </div>
@@ -505,6 +514,9 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, onMoveSec, on
   const order = [...base.filter((k) => ORDER.includes(k)), ...ORDER.filter((k) => !base.includes(k))];
   const gapOf = (k) => d.gaps?.[k] ?? (k === 'total' ? 6 : 10);
   const frame = d.page?.border;
+  const pad = { t: d.page?.padT ?? 34, x: d.page?.padX ?? 34, b: d.page?.padB ?? 34 };
+  // أسفل الفاتورة يمكن تثبيته في نهاية الورقة بمسافة محددة من حافتها
+  const pin = !!d.footer?.pin;
 
   const sections = {
     meta: (
@@ -566,7 +578,7 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, onMoveSec, on
     <SelCtx.Provider value={onSel ? { sel, onSel, move: onMove, moveSec: onMoveSec } : null}>
       <div dir="rtl" onClick={() => onSel?.('page')} className="inv-page"
         style={{ width: print ? '210mm' : 794, height: print ? '296mm' : undefined, minHeight: print ? undefined : 1123, background: '#fff', color: d.colors.ink, fontFamily: `"${d.font}", sans-serif`,
-          padding: 34, boxSizing: 'border-box', position: 'relative', fontSize: 14, zoom, overflow: 'hidden' }}>
+          padding: `${pad.t}px ${pad.x}px ${pad.b}px`, boxSizing: 'border-box', position: 'relative', fontSize: 14, zoom, overflow: 'hidden' }}>
         {frame && <div style={{ position: 'absolute', inset: 16, border: `2px solid ${d.colors.primary}`, borderRadius: 10, pointerEvents: 'none' }} />}
         {(mark || (d.mark.kind === 'text' && d.mark.text)) && (
           <Sel k="mark" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: onSel ? 'auto' : 'none', opacity: mark ? mk.op : undefined, zIndex: 0 }}>
@@ -578,8 +590,9 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, onMoveSec, on
         <Stamp d={d} onStamp={onStamp} scale={scale} />
         <div style={{ position: 'relative', zIndex: 1 }}>
           <Sel k="header"><Header d={d} s={s} /></Sel>
-          {order.map((k) => <Sel key={k} k={k} group="sec" style={{ marginTop: gapOf(k) }}>{sections[k]}</Sel>)}
+          {order.filter((k) => !(pin && k === 'footer')).map((k) => <Sel key={k} k={k} group="sec" style={{ marginTop: gapOf(k) }}>{sections[k]}</Sel>)}
         </div>
+        {pin && <Sel k="footer" style={{ position: 'absolute', zIndex: 1, left: pad.x, right: pad.x, bottom: d.footer.bottom ?? 34 }}>{sections.footer}</Sel>}
       </div>
     </SelCtx.Provider>
   );
@@ -598,7 +611,7 @@ export function InvoicePages({ d, s, doc }) {
 
 /** بيانات تجريبية للمعاينة في شاشة التصميم */
 export const SAMPLE = {
-  title: 'فاتورة بيع', no: '168', date: '2026/12/01', customer: 'مديرية بلدية الكوت', address: 'الكوت', machine: 'حفارة كوماتسو PC200 — رقم 125',
+  title: 'فاتورة بيع', no: '168', date: '2026/12/01', customer: 'مديرية بلدية الكوت', address: 'الكوت', machine: 'حفارة - كوماتسو PC200 - رقم الآلية 125 - رقم الشاصي KMT200-88412',
   rows: [
     { details: 'خلفية اكسل ايطالي', origin: 'ايطالي', unit: 'قطعة', qty: 1, price: 135000, amount: 135000 },
     { details: 'جنط اكسل ايطالي', origin: 'ايطالي', unit: 'قطعة', qty: 1, price: 90000, amount: 90000 },

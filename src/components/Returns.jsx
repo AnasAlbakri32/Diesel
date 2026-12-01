@@ -4,7 +4,7 @@ import { Modal, Field, Input, Empty, useLoad, useUI } from './ui.jsx';
 import { WarrantyTag } from './Warranty.jsx';
 import { printInvoice } from './Print.jsx';
 import { call } from '../lib/api.js';
-import { money, qty as fq, dmy, today } from '../lib/fmt.js';
+import { money, qty as fq, dmy, today, machineLine } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
 export const SRC = { sale: 'فاتورة بيع', job: 'أمر صيانة' };
@@ -15,7 +15,7 @@ export function retDoc(r, doc, items) {
   const head = [`راجع من ${SRC[r.ref_kind]} رقم ${doc?.no || r.ref_no || ''}`, r.reason && `سبب الإرجاع: ${r.reason}`].filter(Boolean).join(' — ');
   return {
     title: retTitle(r.ref_kind), no: r.no, date: dmy(r.date), iso: r.date, customer: doc?.customer || r.customer || 'زبون نقدي', address: doc?.address,
-    machine: [doc?.machine, doc?.type_name && `(${doc.type_name})`, doc?.machine_code && `رقم ${doc.machine_code}`].filter(Boolean).join(' '),
+    machine: machineLine({ type_name: doc?.type_name, name: doc?.machine, code: doc?.machine_code, serial: doc?.machine_serial }),
     items: items.filter((x) => +x.qty > 0).map((x) => ({ ...x, qty: +x.qty, price: +x.price })), paid: r.paid, notes: r.notes, ret: head,
   };
 }
@@ -86,7 +86,7 @@ export function ReturnEditor({ init, onClose, onSaved }) {
     const bad = lines.find((l) => +l.qty > l.left + 1e-9);
     if (bad) return say(`الكمية المرجعة من «${bad.name}» أكبر من المتبقي (${fq(bad.left)})`, true);
     if (!(total > 0)) return say('حدد ما يُرجع من المواد أو الأعمال', true);
-    const { customer, phone, address, machine, machine_code, type_name, total: _t, ...clean } = r;
+    const { customer, phone, address, machine, machine_code, machine_serial, type_name, total: _t, ...clean } = r;
     const ret = { ...clean, customer_id: doc.customer_id ?? null, machine_id: doc.machine_id ?? null, paid: r.paid === '' ? total : +r.paid || 0 };
     call('return_save', { ret, items: items() }).then(async (id) => {
       say('سُجّل الراجع');
