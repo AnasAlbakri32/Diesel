@@ -82,7 +82,7 @@ export function PickCustomer({ onPick, cash }) {
       </div>
       {add && (
         <Modal title="زبون جديد" onClose={() => setAdd(null)}
-          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ ومتابعة</button><button className="btn" onClick={() => setAdd(null)}>إلغاء</button></>}>
+          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ ومتابعة</button><button className="btn btn-x" onClick={() => setAdd(null)}>إلغاء</button></>}>
           <div className="grid grid-cols-2 gap-3">
             <Field label="الاسم *" className="col-span-2"><Input autoFocus value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
             <Field label="أرقام الهاتف"><Phones value={add.phone} onChange={(phone) => setAdd({ ...add, phone })} /></Field>
@@ -205,9 +205,9 @@ function JobEditor({ init, onClose, onSaved }) {
       footer={<>
         <button className="can-edit btn btn-main" onClick={save}>حفظ</button>
         <button className="can-edit btn" onClick={() => save(true)}><Printer size={16} />حفظ وطباعة</button>
-        <button className="btn" onClick={onClose}>إغلاق</button>
-        {j.id && <><button className="btn mr-auto" onClick={print}><Printer size={16} />طباعة</button>
+        {j.id && <><button className="btn" onClick={print}><Printer size={16} />طباعة</button>
           <button className="can-del btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button></>}
+        <button className="btn btn-x" onClick={onClose}>إغلاق</button>
       </>}>
       <div className="flex flex-col gap-3">
         <div className="box !shadow-none p-4 flex items-center gap-6">

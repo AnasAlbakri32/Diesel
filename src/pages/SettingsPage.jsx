@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Check, DatabaseBackup, Upload, ImagePlus } from 'lucide-react';
+import { Check, DatabaseBackup, Upload, ImagePlus, Sparkles } from 'lucide-react';
+import Appearance from '../components/Appearance.jsx';
 import { Page, Field, Input, Area, Phones, useUI } from '../components/ui.jsx';
 import { call, pickSave, pickOpen } from '../lib/api.js';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme.js';
@@ -21,8 +22,12 @@ export default function SettingsPage() {
     call('workshop_save', { item }).then(() => { refresh(); say('حُفظت بيانات الورشة'); }).catch((e) => say(e, true));
   };
   // المظهر يُحفظ للورشة الحالية فقط
+  const [custom, setCustom] = useState(false);
   const choose = (patch) => {
-    const n = { ...look, ...patch }; setLook(n); applyTheme(n);
+    const n = { ...look, ...patch };
+    // تبديل الهوية يلغي الألوان المخصصة ويُبقي الخطوط والمسافات
+    if (patch.theme && n.custom?.colors) n.custom = { ...n.custom, colors: undefined };
+    setLook(n); applyTheme(n);
     call('workshop_save', { item: { id: ws.id, name: ws.name, theme: JSON.stringify(n) } }).catch(() => {});
   };
   const [zoom, setZoom] = useState(savedZoom());
@@ -124,6 +129,10 @@ export default function SettingsPage() {
                   className={`tag h-8 !px-3 border ${look.bg === 'forest' ? 'border-accent' : 'border-line text-muted'}`}>خلفية أخضر الغابات</button>
               )}
             </div>
+            <div className="mt-4 pt-3 border-t border-line flex items-center gap-3">
+              <button className="can-edit btn" onClick={() => setCustom(true)}><Sparkles size={16} className="text-accent" />تخصيص شامل للواجهة</button>
+              <span className="text-[12px] text-muted">الخطوط وأحجامها، الألوان، الخلفيات، الزوايا والمسافات، والقائمة الجانبية.</span>
+            </div>
           </section>
 
           <section className="box p-4">
@@ -146,6 +155,7 @@ export default function SettingsPage() {
           </section>
         </div>
       </div>
+      {custom && <Appearance look={look} onClose={() => setCustom(false)} onSave={(c) => { choose({ custom: c }); setCustom(false); say('حُفظ تخصيص الواجهة لهذه الورشة'); }} />}
     </Page>
   );
 }

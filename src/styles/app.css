@@ -58,10 +58,14 @@
 html, body, #root { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
-  font-family: var(--f-body), system-ui, sans-serif; font-size: 14px; line-height: 1.55;
+  font-family: var(--f-body), system-ui, sans-serif; font-size: var(--fs, 14px); line-height: 1.55;
   -webkit-font-smoothing: antialiased; overflow: hidden; user-select: none;
 }
 h1, h2, h3, .head { font-family: var(--f-head), var(--f-body), sans-serif; }
+h1, h2, h3 { font-weight: var(--fw-head, 700); }
+/* خلفية البرنامج المخصصة (نقش أو تدرج أو صورة) خلف كل الشاشات */
+body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--wall, none); opacity: var(--wall-op, 1); }
+#root { position: relative; z-index: 0; }
 input, select, textarea, button { font: inherit; color: inherit; }
 input, textarea, .selectable { user-select: text; }
 .num { font-variant-numeric: tabular-nums; }
@@ -74,13 +78,13 @@ input, textarea, .selectable { user-select: text; }
 @layer components {
   .box { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow); }
   .ctl {
-    width: 100%; height: 34px; padding: 0 10px; background: var(--raise); border: 1px solid var(--line);
+    width: 100%; height: var(--h-ctl, 34px); padding: 0 10px; background: var(--raise); border: 1px solid var(--line);
     border-radius: var(--r-ctl); outline: none; transition: border-color .15s, box-shadow .15s;
   }
   textarea.ctl { height: auto; padding: 6px 10px; resize: vertical; }
   .ctl:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
   .btn {
-    display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: var(--r-ctl);
+    display: inline-flex; align-items: center; gap: 6px; height: var(--h-ctl, 34px); padding: 0 12px; border-radius: var(--r-ctl);
     border: 1px solid var(--line); background: var(--raise); font-weight: 500; cursor: pointer; white-space: nowrap;
     transition: background .15s, transform .08s, border-color .15s;
   }
@@ -91,17 +95,21 @@ input, textarea, .selectable { user-select: text; }
   .btn-main:hover { background: color-mix(in srgb, var(--accent) 88%, #000); border-color: transparent; }
   .btn-ghost { background: transparent; border-color: transparent; }
   .btn-ghost:hover { background: var(--soft); border-color: transparent; }
-  .btn-sm { height: 28px; padding: 0 8px; font-size: 12.5px; }
+  .btn-x { margin-right: auto; }
+  .btn-sm { height: calc(var(--h-ctl, 34px) - 6px); padding: 0 8px; font-size: 12.5px; }
   .tag { display: inline-flex; align-items: center; gap: 5px; padding: 1px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
   .grid-t { width: 100%; border-collapse: separate; border-spacing: 0; }
   .grid-t th {
     position: sticky; top: 0; z-index: 1; background: var(--card); text-align: right; font-weight: 600; font-size: 13px;
-    color: var(--muted); padding: 7px 10px; border-bottom: 1px solid var(--line);
+    color: var(--muted); padding: calc(var(--cell-y, 5px) + 2px) 10px; border-bottom: 1px solid var(--line);
   }
-  .grid-t td { padding: 5px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+  .grid-t td { padding: var(--cell-y, 5px) 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
   .grid-t td.num { white-space: nowrap; }
   .grid-t tbody tr { transition: background .1s; }
   .grid-t tbody tr:hover { background: color-mix(in srgb, var(--soft) 55%, transparent); }
+  .side { width: var(--side-w, 208px); background: var(--side-bg, color-mix(in srgb, var(--card) 60%, transparent)); color: var(--side-ink, var(--ink)); }
+  .side-hover:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+  .side .text-muted { color: color-mix(in srgb, var(--side-ink, var(--muted)) 62%, transparent); }
   .lbl { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; font-weight: 500; }
 }
 
@@ -114,7 +122,7 @@ input, textarea, .selectable { user-select: text; }
 @media print {
   @page { size: A4; margin: 12mm; }
   body { overflow: visible; background: #fff; color: #000; }
-  body > *:not(#print) { display: none !important; }
+  body > *:not(#print), body::before { display: none !important; }
   #print { display: block; }
 }
 

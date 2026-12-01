@@ -66,7 +66,7 @@ export default function Expenses() {
       </div>
       {edit && (
         <Modal title={edit.id ? 'تعديل مصروف' : 'مصروف جديد'} onClose={() => setEdit(null)}
-          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
+          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn btn-x" onClick={() => setEdit(null)}>إلغاء</button></>}>
           <div className="grid grid-cols-2 gap-3">
             <Field label="التاريخ"><Input type="date" value={edit.date} onChange={(e) => setEdit({ ...edit, date: e.target.value })} /></Field>
             <Field label="المبلغ"><Input type="number" autoFocus value={edit.amount} onChange={(e) => setEdit({ ...edit, amount: e.target.value })} /></Field>

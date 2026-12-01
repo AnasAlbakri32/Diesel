@@ -124,7 +124,7 @@ export function MachineForm({ item, onClose, onSaved }) {
   };
   return (
     <Modal title={item.id ? 'تعديل بيانات الآلية' : 'إضافة آلية'} onClose={onClose} wide
-      footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
+      footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn btn-x" onClick={onClose}>إلغاء</button></>}>
       <div className="flex gap-3">
         <label className="w-56 shrink-0 h-44 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent relative">
           {m.image ? <img src={m.image} alt="" className="w-full h-full object-cover" /> : <span className="flex flex-col items-center gap-1.5 text-muted text-[13px]"><ImagePlus size={24} />صورة الآلية</span>}

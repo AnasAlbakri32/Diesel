@@ -138,12 +138,12 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
       footer={<>
         <button className="can-edit btn btn-main" onClick={save}>حفظ</button>
         <button className="can-edit btn" onClick={() => save(true)}><Printer size={16} />حفظ وطباعة</button>
-        <button className="btn" onClick={onClose}>إغلاق</button>
         {v.id && <>
-          <button className="btn mr-auto" onClick={print}><Printer size={16} />طباعة</button>
+          <button className="btn" onClick={print}><Printer size={16} />طباعة</button>
           {!isSale && <button className="btn" onClick={() => onConvert(v, items)}><ArrowLeftRight size={16} />تحويل إلى فاتورة بيع</button>}
           <button className="can-del btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button>
         </>}
+        <button className="btn btn-x" onClick={onClose}>إغلاق</button>
       </>}>
       <div className="box !shadow-none p-3 flex items-center gap-6 mb-4 shrink-0">
         <div className="flex items-center gap-3"><UserRound size={20} className="text-accent" />

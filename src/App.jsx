@@ -6,6 +6,8 @@ import { call } from './lib/api.js';
 import { makeCan, allowedWorkshops, applyGate, ROLES } from './lib/perms.js';
 import { applyTheme, savedTheme } from './lib/theme.js';
 import { Engine } from './components/Gate.jsx';
+import { warm } from './lib/flat.js';
+import { activeDesign } from './lib/designs.js';
 
 /** حجم العرض: تلقائي حسب شاشة الجهاز أو نسبة محفوظة */
 export const savedZoom = () => { try { return localStorage.getItem('zoom') || 'auto'; } catch { return 'auto'; } };
@@ -84,6 +86,8 @@ function Main({ user, can, logout }) {
     const settings = { ...raw, company: ws.name, phone: phonesText(ws.phone), phones: ws.phone, address: ws.address, manager: ws.manager, tax_no: ws.tax_no,
       logo: ws.logo, tax_id_front: ws.tax_id_front, tax_id_back: ws.tax_id_back, print_note: ws.print_note, designs: dz?.designs, design_active: dz?.design_id };
     setD({ types, cats, customers, settings, workshops: allowed, allWorkshops: all, ws });
+    // تجهيز صور المطبوعات مسبقاً في الخلفية لتكون الطباعة فورية
+    setTimeout(() => warm(settings, activeDesign(settings)).catch(() => {}), 1500);
   }, [user]);
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => { if (d && opening) { const t = setTimeout(() => setOpening(false), 1300); return () => clearTimeout(t); } }, [d, opening]);
@@ -108,9 +112,9 @@ function Main({ user, can, logout }) {
   return (
     <DataCtx.Provider value={{ ...d, refresh, go, useWs, user, can }}>
       <div className="h-full flex fade-in">
-        <aside className="w-52 shrink-0 border-l border-line flex flex-col bg-card/60">
+        <aside className="side shrink-0 border-l border-line flex flex-col">
           <div className="relative px-2 pt-2.5 pb-2">
-            <button onClick={() => setMenu(menu === 'ws' ? null : 'ws')} className="w-full flex items-center gap-3 p-2 rounded-box hover:bg-raise/70 transition text-right">
+            <button onClick={() => setMenu(menu === 'ws' ? null : 'ws')} className="w-full flex items-center gap-3 p-2 rounded-box side-hover transition text-right">
               {d.ws.logo
                 ? <img src={d.ws.logo} alt="" className="w-10 h-10 rounded-ctl object-cover shrink-0" />
                 : <span className="w-10 h-10 shrink-0 rounded-ctl bg-accent text-accent-ink grid place-items-center"><Cog size={22} /></span>}
@@ -136,7 +140,7 @@ function Main({ user, can, logout }) {
               const on = page.id === id;
               return (
                 <button key={id} onClick={() => go(id)}
-                  className={`relative flex items-center gap-2.5 h-[34px] shrink-0 px-3 rounded-ctl text-right text-[13.5px] transition ${on ? 'bg-raise text-ink font-semibold shadow-sm' : 'text-muted hover:text-ink hover:bg-raise/60'}`}>
+                  className={`relative flex items-center gap-2.5 h-[34px] shrink-0 px-3 rounded-ctl text-right text-[13.5px] transition ${on ? 'bg-raise text-ink font-semibold shadow-sm' : 'opacity-75 hover:opacity-100 side-hover'}`}>
                   {on && <span className="absolute right-0 top-2 bottom-2 w-[3px] rounded-full bg-accent" />}
                   <p.icon size={18} strokeWidth={on ? 2 : 1.7} className={on ? 'text-accent' : ''} />
                   {p.label}
@@ -145,10 +149,10 @@ function Main({ user, can, logout }) {
             })}
           </nav>
           <div className="relative border-t border-line p-2">
-            <button onClick={() => setMenu(menu === 'user' ? null : 'user')} className="w-full flex items-center gap-3 p-1.5 rounded-box hover:bg-raise/70 text-right">
+            <button onClick={() => setMenu(menu === 'user' ? null : 'user')} className="w-full flex items-center gap-3 p-1.5 rounded-box side-hover text-right">
               <span className="w-9 h-9 rounded-full grid place-items-center text-white font-bold head shrink-0" style={{ background: user.color || 'var(--accent)' }}>{user.name.trim()[0]}</span>
               <span className="min-w-0 flex-1"><span className="block font-semibold text-[13.5px] truncate">{user.name}</span>
-                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.5.0</span></span>
+                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.6.0</span></span>
             </button>
             {menu === 'user' && (
               <div className="absolute z-30 bottom-full mb-1 inset-x-3 box !bg-raise p-1.5 pop">
@@ -194,7 +198,7 @@ function PasswordForm({ onClose }) {
     call('password_change', { old: f.old, new: f.new }).then(() => { say('تم تغيير كلمة المرور'); onClose(); }).catch((e) => say(e, true));
   };
   return (
-    <Modal title="تغيير كلمة المرور" onClose={onClose} footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
+    <Modal title="تغيير كلمة المرور" onClose={onClose} footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn btn-x" onClick={onClose}>إلغاء</button></>}>
       <div className="flex flex-col gap-3">
         {[['old', 'كلمة المرور الحالية'], ['new', 'كلمة المرور الجديدة'], ['confirm', 'تأكيد كلمة المرور الجديدة']].map(([k, l]) => (
           <Field key={k} label={l}><input className="ctl" type="password" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>

@@ -56,7 +56,7 @@ function Workshops() {
       </div>
       {edit && (
         <Modal title={edit.id ? 'تعديل بيانات الورشة' : 'ورشة جديدة'} onClose={() => setEdit(null)}
-          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
+          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn btn-x" onClick={() => setEdit(null)}>إلغاء</button></>}>
           <div className="grid grid-cols-2 gap-3 items-start">
             <Field label="اسم الورشة *" className="col-span-2"><Input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
             <Field label="أرقام الهاتف"><Phones value={edit.phone} onChange={(phone) => setEdit({ ...edit, phone })} /></Field>
@@ -157,7 +157,7 @@ function Customers() {
       </div>
       {edit && (
         <Modal title={edit.id ? 'تعديل بيانات الزبون' : 'زبون جديد'} onClose={() => setEdit(null)}
-          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
+          footer={<><button className="can-edit btn btn-main" onClick={save}>حفظ</button><button className="btn btn-x" onClick={() => setEdit(null)}>إلغاء</button></>}>
           <div className="grid grid-cols-2 gap-3 items-start">
             <Field label="الاسم *" className="col-span-2"><Input autoFocus value={edit.name} onChange={set('name')} /></Field>
             <Field label="أرقام الهاتف"><Phones value={edit.phone} onChange={(phone) => setEdit({ ...edit, phone })} /></Field>

@@ -30,8 +30,17 @@ fn id(f: &Value, k: &str) -> i64 {
 
 #[tauri::command]
 fn app_ready(w: tauri::WebviewWindow) {
+    if !w.is_visible().unwrap_or(false) { let _ = w.maximize(); }
     let _ = w.show();
     let _ = w.set_focus();
+}
+
+/// F11: التبديل بين ملء الشاشة الكامل والنافذة المكبّرة
+#[tauri::command]
+fn full_screen(w: tauri::WebviewWindow) {
+    let f = w.is_fullscreen().unwrap_or(false);
+    let _ = w.set_fullscreen(!f);
+    if f { let _ = w.maximize(); }
 }
 
 #[tauri::command]
@@ -257,7 +266,9 @@ fn job_save(s: S, job: Value, parts: Vec<Value>, labor: Vec<Value>) -> R<i64> {
     let mut c = lock(&s);
     let tx = c.transaction().map_err(e)?;
     let mut j = job.clone();
+    let mut old_machine = None;
     if let Some(i) = j["id"].as_i64() {
+        old_machine = tx.query_row("SELECT machine_id FROM jobs WHERE id=?1", [i], |r| r.get::<_, Option<i64>>(0)).ok().flatten();
         stock(&tx, "job_parts", "job_id", i, 1.0)?;
         tx.execute("DELETE FROM job_parts WHERE job_id=?1", [i]).map_err(e)?;
         tx.execute("DELETE FROM job_labor WHERE job_id=?1", [i]).map_err(e)?;
@@ -277,13 +288,21 @@ fn job_save(s: S, job: Value, parts: Vec<Value>, labor: Vec<Value>) -> R<i64> {
         tx.execute("INSERT INTO job_labor(job_id,work,amount) VALUES(?1,?2,?3)", params![jid, l["work"].as_str(), a]).map_err(e)?;
     }
     tx.execute("UPDATE jobs SET parts_total=?1, labor_total=?2, total=?1+?2-COALESCE(discount,0) WHERE id=?3", params![pt, lt, jid]).map_err(e)?;
-    // تاريخ التصليح يصبح آخر صيانة للآلية ويُحسب منه موعد الصيانة الدورية القادمة
-    let d = j["date_in"].as_str().filter(|x| !x.is_empty()).map(String::from).unwrap_or_else(today);
-    tx.execute("UPDATE machines SET last_service=?1,
-        next_service = CASE WHEN interval_days>0 THEN date(?1, '+'||interval_days||' days') ELSE next_service END
-        WHERE id=(SELECT machine_id FROM jobs WHERE id=?2) AND (last_service IS NULL OR last_service<=?1)", params![d, jid]).map_err(e)?;
+    // آخر صيانة = تاريخ آخر أمر صيانة للآلية، ومنه يُحسب موعد الصيانة الدورية القادمة
+    if let Some(m) = old_machine { sync_machine(&tx, m)?; }
+    let mid: i64 = tx.query_row("SELECT COALESCE(machine_id,0) FROM jobs WHERE id=?1", [jid], |r| r.get(0)).map_err(e)?;
+    sync_machine(&tx, mid)?;
     tx.commit().map_err(e)?;
     Ok(jid)
+}
+
+pub fn sync_machine(c: &Connection, mid: i64) -> R<()> {
+    if mid == 0 { return Ok(()); }
+    c.execute("UPDATE machines SET last_service=(SELECT MAX(date_in) FROM jobs WHERE machine_id=?1 AND date_in<>''),
+        next_service = CASE WHEN interval_days>0 AND (SELECT MAX(date_in) FROM jobs WHERE machine_id=?1 AND date_in<>'') IS NOT NULL
+            THEN date((SELECT MAX(date_in) FROM jobs WHERE machine_id=?1 AND date_in<>''), '+'||interval_days||' days') ELSE next_service END
+        WHERE id=?1", [mid]).map_err(e)?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -291,7 +310,9 @@ fn job_delete(s: S, id: i64) -> R<()> {
     let mut c = lock(&s);
     let tx = c.transaction().map_err(e)?;
     stock(&tx, "job_parts", "job_id", id, 1.0)?;
+    let mid: i64 = tx.query_row("SELECT COALESCE(machine_id,0) FROM jobs WHERE id=?1", [id], |r| r.get(0)).unwrap_or(0);
     tx.execute("DELETE FROM jobs WHERE id=?1", [id]).map_err(e)?;
+    sync_machine(&tx, mid)?;
     tx.commit().map_err(e)
 }
 
@@ -360,9 +381,47 @@ fn invoice_delete(s: S, id: i64) -> R<()> {
 // الاستحقاق والمكافأة تزيد ذمة العامل، والصرف والسلفة والخصم تنقصها
 const BAL: &str = "(SELECT COALESCE(SUM(CASE WHEN kind IN ('earn','bonus') THEN amount ELSE -amount END),0) FROM worker_entries WHERE worker_id=w.id)";
 
+/// الاستحقاق التلقائي: الأجر الأسبوعي في يوم الصرف المحدد، والشهري في يوم محدد من كل شهر
+pub fn accrue(c: &Connection, w: i64, now: chrono::NaiveDate) -> R<()> {
+    use chrono::{Datelike, Duration, NaiveDate};
+    let cfg: Value = c.query_row("SELECT wage_cfg FROM workshops WHERE id=?1", [w], |r| r.get::<_, Option<String>>(0)).ok().flatten()
+        .and_then(|x| serde_json::from_str(&x).ok()).unwrap_or(json!({}));
+    if cfg["auto"].as_bool() == Some(false) { return Ok(()); }
+    let wd = cfg["week_day"].as_u64().unwrap_or(4) as u32; // 0 الأحد … 6 السبت
+    let md = cfg["month_day"].as_u64().unwrap_or(1).clamp(1, 31) as u32;
+    let list = rows(c, "SELECT id, wage_type, rate, start, accrued_to FROM workers WHERE workshop_id=?1 AND active=1 AND wage_type IN ('weekly','monthly') AND rate>0", [w])?;
+    let ymd = |d: NaiveDate| d.format("%Y-%m-%d").to_string();
+    let parse = |v: &Value| v.as_str().and_then(|x| NaiveDate::parse_from_str(x, "%Y-%m-%d").ok());
+    for wk in list {
+        let id = wk["id"].as_i64().unwrap_or(0);
+        let rate = num(&wk["rate"]);
+        // بداية الاحتساب: آخر تاريخ استُحق عنده، وإلا تاريخ المباشرة، وإلا اليوم (بلا أثر رجعي)
+        let Some(mut d) = parse(&wk["accrued_to"]).or_else(|| parse(&wk["start"]).map(|x| x - Duration::days(1))).or(Some(now)) else { continue };
+        let mut n = 0;
+        while d < now && n < 1200 {
+            d += Duration::days(1);
+            n += 1;
+            let (due, note) = if wk["wage_type"] == "weekly" {
+                (d.weekday().num_days_from_sunday() == wd, format!("أجر الأسبوع المنتهي في {}", d.format("%d/%m/%Y")))
+            } else {
+                let last = NaiveDate::from_ymd_opt(d.year() + (d.month() / 12) as i32, d.month() % 12 + 1, 1).map(|x| (x - Duration::days(1)).day()).unwrap_or(28);
+                (d.day() == md.min(last), format!("راتب شهر {}/{}", d.month(), d.year()))
+            };
+            if due {
+                c.execute("INSERT INTO worker_entries(worker_id,date,kind,amount,notes,auto) VALUES(?1,?2,'earn',?3,?4,1)", params![id, ymd(d), rate, note]).map_err(e)?;
+            }
+        }
+        c.execute("UPDATE workers SET accrued_to=?1 WHERE id=?2", params![ymd(d.max(now)), id]).map_err(e)?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn workers_list(s: S) -> R<Vec<Value>> {
-    rows(&lock(&s), &format!("SELECT w.*, {BAL} balance,
+    let today = chrono::Local::now().date_naive();
+    accrue(&lock(&s), ws(&s), today)?;
+    rows(&lock(&s), &format!("SELECT w.id,w.name,w.phone,w.craft,w.wage_type,w.rate,w.active,w.notes,w.photo,w.birth,w.start,
+        (w.id_front IS NOT NULL OR w.id_back IS NOT NULL) has_id, {BAL} balance,
         (SELECT COALESCE(SUM(amount),0) FROM worker_entries WHERE worker_id=w.id AND kind IN ('earn','bonus') AND substr(date,1,7)=strftime('%Y-%m','now','localtime')) month_earn,
         (SELECT MAX(date) FROM worker_entries WHERE worker_id=w.id) last
         FROM workers w WHERE w.workshop_id=?1 ORDER BY w.active DESC, w.name"), [ws(&s)])
@@ -372,8 +431,18 @@ fn workers_list(s: S) -> R<Vec<Value>> {
 fn worker_save(s: S, item: Value) -> R<i64> {
     let mut w = item.clone();
     if w["id"].is_null() { w["workshop_id"] = json!(ws(&s)); }
-    let fields: &[&str] = if w["id"].is_null() { &["name", "phone", "craft", "wage_type", "rate", "active", "notes", "workshop_id"] } else { &["name", "phone", "craft", "wage_type", "rate", "active", "notes"] };
-    upsert(&lock(&s), "workers", fields, &w)
+    let fields: &[&str] = if w["id"].is_null() { &["name", "phone", "craft", "wage_type", "rate", "active", "notes", "photo", "id_front", "id_back", "birth", "start", "workshop_id"] }
+        else { &["name", "phone", "craft", "wage_type", "rate", "active", "notes", "photo", "id_front", "id_back", "birth", "start"] };
+    let c = lock(&s);
+    let id = upsert(&c, "workers", fields, &w)?;
+    // تغيير تاريخ المباشرة إلى ما بعد آخر احتساب يعيد بدء الاحتساب منه
+    c.execute("UPDATE workers SET accrued_to=NULL WHERE id=?1 AND start IS NOT NULL AND (accrued_to IS NULL OR start>accrued_to)", [id]).map_err(e)?;
+    Ok(id)
+}
+
+#[tauri::command]
+fn worker_ids(s: S, id: i64) -> R<Value> {
+    one(&lock(&s), "SELECT id_front, id_back FROM workers WHERE id=?1", [id])
 }
 
 #[tauri::command]
@@ -529,7 +598,7 @@ fn expense_delete(s: S, id: i64) -> R<()> {
 
 /* ---------- الورش ---------- */
 
-const WS_FIELDS: &[&str] = &["name", "phone", "address", "manager", "tax_no", "logo", "tax_id_front", "tax_id_back", "print_note", "design_id", "designs", "theme"];
+const WS_FIELDS: &[&str] = &["name", "phone", "address", "manager", "tax_no", "logo", "tax_id_front", "tax_id_back", "print_note", "design_id", "designs", "theme", "wage_cfg"];
 
 #[tauri::command]
 fn workshops_list(s: S) -> R<Vec<Value>> {
@@ -695,17 +764,17 @@ pub fn run() {
             if let Some(w) = app.get_webview_window("main") {
                 std::thread::spawn(move || {
                     std::thread::sleep(std::time::Duration::from_secs(5));
-                    if !w.is_visible().unwrap_or(true) { let _ = w.show(); }
+                    if !w.is_visible().unwrap_or(true) { let _ = w.maximize(); let _ = w.show(); }
                 });
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            app_ready, settings_get, settings_set, lookup_list, lookup_save, lookup_delete,
+            app_ready, full_screen, settings_get, settings_set, lookup_list, lookup_save, lookup_delete,
             customers_list, customer_save, customer_delete, machines_list, machine_get, machine_save, machine_delete,
             parts_list, part_save, part_delete, part_prices, jobs_list, job_get, job_save, job_delete,
             invoices_list, invoice_get, invoice_save, invoice_delete, dashboard,
-            workers_list, worker_save, worker_delete, worker_entries, entry_save, entry_delete,
+            workers_list, worker_save, worker_ids, worker_delete, worker_entries, entry_save, entry_delete,
             workshops_list, workshop_save, workshop_delete, workshop_use, designs_get, designs_set, ui_zoom, exec_report,
             auth_state, auth_setup, login, logout, users_list, user_save, user_delete, password_change, expenses_list, expense_save, expense_delete, report_run, export_xlsx, backup, restore, db_path
         ])
@@ -768,5 +837,28 @@ mod tests {
         let h = hash("s", "p");
         assert_eq!(h, hash("s", "p"));
         assert_ne!(h, hash("s", "q"));
+
+        // آخر صيانة تتبع آخر أمر صيانة، وتتراجع عند حذفه
+        c.execute_batch("INSERT INTO jobs(no,machine_id,date_in) VALUES('JOB-1',1,'2026-10-01'),('JOB-2',1,'2026-11-15');").unwrap();
+        sync_machine(&c, 1).unwrap();
+        let m = one(&c, "SELECT last_service, next_service FROM machines WHERE id=1", []).unwrap();
+        assert_eq!(m["last_service"], "2026-11-15");
+        assert_eq!(m["next_service"], "2027-02-13");
+        c.execute("DELETE FROM jobs WHERE no='JOB-2'", []).unwrap();
+        sync_machine(&c, 1).unwrap();
+        assert_eq!(scalar(&c, "SELECT COUNT(*) FROM machines WHERE last_service='2026-10-01'", []).unwrap(), 1.0);
+
+        // الاستحقاق التلقائي: أسبوعي كل خميس وشهري يوم 25 من المباشرة حتى اليوم ودون تكرار
+        c.execute_batch("UPDATE workshops SET wage_cfg='{\"week_day\":4,\"month_day\":25}';
+            INSERT INTO workers(name,wage_type,rate,active,workshop_id,start) VALUES('أ','weekly',100,1,1,'2026-11-01'),('ب','monthly',900,1,1,'2026-10-01'),('ج','daily',20,1,1,'2026-10-01');").unwrap();
+        let d = |x: &str| chrono::NaiveDate::parse_from_str(x, "%Y-%m-%d").unwrap();
+        accrue(&c, 1, d("2026-12-01")).unwrap();
+        accrue(&c, 1, d("2026-12-01")).unwrap();
+        // خميسات تشرين الثاني: 5، 12، 19، 26
+        assert_eq!(scalar(&c, "SELECT COUNT(*) FROM worker_entries e JOIN workers w ON w.id=e.worker_id WHERE w.name='أ'", []).unwrap(), 4.0);
+        assert_eq!(scalar(&c, "SELECT SUM(amount) FROM worker_entries e JOIN workers w ON w.id=e.worker_id WHERE w.name='ب'", []).unwrap(), 1800.0);
+        assert_eq!(scalar(&c, "SELECT COUNT(*) FROM worker_entries e JOIN workers w ON w.id=e.worker_id WHERE w.name='ج'", []).unwrap(), 0.0);
+        accrue(&c, 1, d("2026-12-03")).unwrap();
+        assert_eq!(scalar(&c, "SELECT COUNT(*) FROM worker_entries WHERE auto=1", []).unwrap(), 7.0);
     }
 }

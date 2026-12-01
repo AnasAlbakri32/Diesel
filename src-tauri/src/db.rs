@@ -81,7 +81,9 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
     for (t, col, ty) in [("invoice_items", "origin", "TEXT"), ("invoice_items", "unit", "TEXT"), ("jobs", "customer_id", "INTEGER"),
         ("invoice_items", "cost", "REAL"), ("job_parts", "cost", "REAL"), ("machines", "image", "TEXT"), ("parts", "image", "TEXT"),
         ("jobs", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "workshop_id", "INTEGER DEFAULT 1"), ("workers", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "valid_until", "TEXT"),
-        ("workshops", "designs", "TEXT"), ("workshops", "theme", "TEXT")] {
+        ("workshops", "designs", "TEXT"), ("workshops", "theme", "TEXT"),
+        ("workers", "photo", "TEXT"), ("workers", "id_front", "TEXT"), ("workers", "id_back", "TEXT"), ("workers", "birth", "TEXT"), ("workers", "start", "TEXT"),
+        ("workers", "accrued_to", "TEXT"), ("worker_entries", "auto", "INTEGER"), ("workshops", "wage_cfg", "TEXT")] {
         let has = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{t}') WHERE name='{col}'")).and_then(|mut s| s.exists([])).map_err(e)?;
         if !has { c.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {col} {ty}")).map_err(e)?; }
     }
@@ -96,6 +98,9 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
     }
     // كل ورشة تحتفظ بنماذج فواتيرها الخاصة؛ تُنسخ إليها النماذج المشتركة القديمة مرة واحدة
     c.execute_batch("UPDATE workshops SET designs=(SELECT value FROM settings WHERE key='designs') WHERE designs IS NULL;").map_err(e)?;
+    // آخر صيانة تُستمد دائماً من تاريخ آخر أمر صيانة للآلية
+    c.execute_batch("UPDATE machines SET last_service=(SELECT MAX(date_in) FROM jobs WHERE machine_id=machines.id AND date_in<>'')
+        WHERE EXISTS(SELECT 1 FROM jobs WHERE machine_id=machines.id);").map_err(e)?;
     Ok(c)
 }
 

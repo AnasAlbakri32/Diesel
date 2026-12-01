@@ -10,14 +10,14 @@ export function Page({ title, sub, actions, children }) {
   useEffect(() => { if (!shown) { shown = true; setTimeout(() => call('app_ready').catch(() => {})); } }, []);
   return (
     <div className="h-full flex flex-col fade-in">
-      <header className="flex items-center justify-between gap-4 px-5 pt-3.5 pb-2.5">
+      <header className="flex items-center justify-between gap-4 pt-3.5 pb-2.5" style={{ paddingInline: 'var(--gap, 20px)' }}>
         <div className="min-w-0">
-          <h1 className="text-[19px] font-bold leading-tight">{title}</h1>
+          <h1 className="text-[19px] leading-tight">{title}</h1>
           {sub && <p className="text-muted text-[12.5px] mt-0.5 truncate">{sub}</p>}
         </div>
         <div className="flex items-center gap-1.5 shrink-0">{actions}</div>
       </header>
-      <div className="flex-1 min-h-0 px-5 pb-4 flex flex-col gap-2.5">{children}</div>
+      <div className="flex-1 min-h-0 pb-4 flex flex-col gap-2.5" style={{ paddingInline: 'var(--gap, 20px)' }}>{children}</div>
     </div>
   );
 }
@@ -86,7 +86,7 @@ export function Modal({ title, onClose, children, footer, wide, xl }) {
           <button className="btn btn-ghost btn-sm !px-2" onClick={onClose} aria-label="إغلاق"><X size={18} /></button>
         </div>
         <div className={`overflow-auto p-5 ${xl ? 'flex-1 min-h-0 flex flex-col' : ''}`}>{children}</div>
-        {footer && <div className="flex justify-start gap-2 px-5 py-3 border-t border-line">{footer}</div>}
+        {footer && <div className="flex items-center justify-start gap-2 px-5 py-3 border-t border-line">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -154,7 +154,7 @@ export function UIProvider({ children }) {
       )}
       {ask && (
         <Modal title="تأكيد" onClose={() => close(false)}
-          footer={<><button className="btn btn-main !bg-bad" onClick={() => close(true)}>نعم، متابعة</button><button className="btn" onClick={() => close(false)}>تراجع</button></>}>
+          footer={<><button className="btn btn-main !bg-bad" onClick={() => close(true)}>نعم، متابعة</button><button className="btn btn-x" onClick={() => close(false)}>تراجع</button></>}>
           <p>{ask.text}</p>
         </Modal>
       )}

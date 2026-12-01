@@ -75,7 +75,7 @@ function UserForm({ item, onClose, onSaved }) {
 
   return (
     <Modal title={u.id ? `صلاحيات ${item.name}` : 'مستخدم جديد'} onClose={onClose} wide
-      footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
+      footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn btn-x" onClick={onClose}>إلغاء</button></>}>
       <div className="grid grid-cols-[1fr_1.35fr] gap-6">
         <div className="flex flex-col gap-3.5">
           <Field label="الاسم *"><Input autoFocus value={u.name} onChange={(e) => setU({ ...u, name: e.target.value })} /></Field>

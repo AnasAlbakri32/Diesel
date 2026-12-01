@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { money, qty as fq } from '../lib/fmt.js';
 import { toWords } from '../lib/words.js';
+import { markOf, stampOf } from '../lib/flat.js';
 import { InvTable, paginate } from './InvTable.jsx';
 import { FreeSheet, freeCap, freeDesign } from './FreeSheet.jsx';
 
@@ -486,7 +487,7 @@ function Stamp({ d, onStamp, scale = 1 }) {
     <div onPointerDown={(e) => drag(e, 'move')} title={onStamp ? 'اسحب الختم إلى أي مكان' : undefined}
       style={{ position: 'absolute', left: p.x, top: p.y, width: p.w, zIndex: 20, cursor: onStamp ? 'move' : undefined, transform: `rotate(${p.r}deg)`,
         outline: onStamp ? '1.5px dashed #D97757' : undefined, outlineOffset: 3 }}>
-      <img src={d.footer.stamp} alt="" draggable={false} style={{ width: '100%', display: 'block', opacity: 0.9 }} />
+      <img src={stampOf(d.footer.stamp).src} alt="" draggable={false} style={{ width: '100%', display: 'block', opacity: stampOf(d.footer.stamp).op }} />
       {onStamp && <span onPointerDown={(e) => drag(e, 'size')} style={{ position: 'absolute', right: -7, bottom: -7, width: 14, height: 14, background: '#fff', border: '2px solid #D97757', borderRadius: 3, cursor: 'nwse-resize' }} />}
     </div>
   );
@@ -494,7 +495,8 @@ function Stamp({ d, onStamp, scale = 1 }) {
 
 export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, onMoveSec, onStamp, scale, print }) {
   const cols = d.columns.filter((c) => c.on);
-  const mark = d.mark.kind === 'logo' ? s.logo : null;
+  const mk = markOf(d.mark.kind === 'logo' ? s.markSrc || s.logo : null, d.mark.opacity);
+  const mark = mk.src;
   // نصمم دائماً بمقاس A4 ونصغّر للـ A5 حتى تبقى النسب كما هي
   const zoom = d.paper === 'A5' ? 148 / 210 : 1;
   const pg = doc.pages > 1;
@@ -565,8 +567,9 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, onMoveSec, on
           padding: 34, boxSizing: 'border-box', position: 'relative', fontSize: 14, zoom, overflow: 'hidden' }}>
         {frame && <div style={{ position: 'absolute', inset: 16, border: `2px solid ${d.colors.primary}`, borderRadius: 10, pointerEvents: 'none' }} />}
         {(mark || (d.mark.kind === 'text' && d.mark.text)) && (
-          <Sel k="mark" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: onSel ? 'auto' : 'none', opacity: d.mark.opacity, zIndex: 0 }}>
-            {mark ? <img src={mark} alt="" style={{ width: '62%' }} /> : <span style={{ fontSize: 110, fontWeight: 800, transform: 'rotate(-30deg)', color: d.colors.primary }}>{d.mark.text}</span>}
+          <Sel k="mark" style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: onSel ? 'auto' : 'none', opacity: mark ? mk.op : undefined, zIndex: 0 }}>
+            {mark ? <img src={mark} alt="" style={{ width: '62%' }} />
+              : <span style={{ fontSize: 110, fontWeight: 800, transform: 'rotate(-30deg)', color: `color-mix(in srgb, ${d.colors.primary} ${Math.round((d.mark.opacity ?? 0.07) * 100)}%, #fff)` }}>{d.mark.text}</span>}
           </Sel>
         )}
         <QuoteStamp doc={doc} style={{ bottom: 70, left: 60 }} />

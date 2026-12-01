@@ -13,10 +13,11 @@ export function InvTable({ d, rows, cap, from = 0, head, cellH = 30 }) {
   const gap = hs === 'pill' || hs === 'outline';
   const border = gap || hs === 'solid' || hs === 'dark' ? '1.5px solid #333' : `1.5px solid ${lineColor}`;
   const list = [...rows];
-  while (list.length < cap) list.push(null);
+  // الأسطر التلقائية: بعدد الفقرات فقط، فلا أسطر فارغة ولا قفل
+  if (!d.table.auto) while (list.length < cap) list.push(null);
   const empty = list.length - rows.length;
   const H = empty * cellH;
-  const showClose = (d.table.close ?? 'wave') !== 'none' && rows.length > 0 && empty > 0;
+  const showClose = !d.table.auto && (d.table.close ?? 'wave') !== 'none' && rows.length > 0 && empty > 0;
 
   const fmt = (c, r, i) => {
     if (!r) return c.key === 'idx' && d.table.numbered ? from + i + 1 : '';

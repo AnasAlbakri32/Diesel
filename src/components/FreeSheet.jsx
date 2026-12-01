@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { money } from '../lib/fmt.js';
 import { toWords } from '../lib/words.js';
+import { stampOf } from '../lib/flat.js';
 import { InvTable } from './InvTable.jsx';
 import { Art, headStyle, headsOf, TotalBox, QuoteStamp, COLS } from './Invoice.jsx';
 
@@ -111,9 +112,9 @@ function El({ e, d, s, doc, v }) {
     );
   }
   if (e.type === 'image') {
-    const named = { logo: s.logo, tax_front: s.tax_id_front, tax_back: s.tax_id_back, stamp: d.footer?.stamp };
+    const named = { logo: s.logo, tax_front: s.tax_id_front, tax_back: s.tax_id_back, stamp: d.footer?.stamp && stampOf(d.footer.stamp).src };
     const src = e.src in named ? named[e.src] : e.src;
-    return src ? <img src={src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: st.fit || 'contain', borderRadius: st.radius || 0, opacity: st.opacity ?? 1,
+    return src ? <img src={src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: st.fit || 'contain', borderRadius: st.radius || 0, opacity: st.opacity ?? undefined,
       border: st.sw ? `${st.sw}px solid ${st.stroke || '#333'}` : undefined, boxSizing: 'border-box' }} />
       : <div style={{ width: '100%', height: '100%', border: '1.5px dashed #bbb', display: 'grid', placeItems: 'center', color: '#999', fontSize: 12 }}>صورة</div>;
   }

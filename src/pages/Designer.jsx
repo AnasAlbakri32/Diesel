@@ -33,9 +33,15 @@ export default function Designer() {
 
   useEffect(() => { loadFont(d.font); }, [d.font]);
 
+  // الحالة الأحدث دائماً عبر مرجع، حتى لا تعيد عمليات السحب الطويلة حالة قديمة عند الإفلات
+  const stRef = useRef(st);
+  stRef.current = st;
+  const dragFrom = useRef(null);
   // حفظ تلقائي بعد توقف التعديل
   const persist = (next, snapshot = true) => {
-    if (snapshot) setHist((h) => ({ undo: [...h.undo.slice(-40), st], redo: [] }));
+    const prev = stRef.current;
+    if (snapshot) setHist((h) => ({ undo: [...h.undo.slice(-40), prev], redo: [] }));
+    stRef.current = next;
     setSt(next);
     // نماذج الفواتير والنموذج المعتمد خاصة بكل ورشة
     clearTimeout(timer.current);
@@ -44,13 +50,18 @@ export default function Designer() {
   const undo = () => { if (!hist.undo.length) return; const prev = hist.undo.at(-1); setHist({ undo: hist.undo.slice(0, -1), redo: [...hist.redo, st] }); persist(prev, false); };
   const redo = () => { if (!hist.redo.length) return; const nx = hist.redo.at(-1); setHist({ undo: [...hist.undo, st], redo: hist.redo.slice(0, -1) }); persist(nx, false); };
 
-  const update = (fn, snapshot = true) => persist({ ...st, list: st.list.map((x) => (x.id === d.id ? fn(structuredClone(x)) : x)) }, snapshot);
+  const update = (fn, snapshot = true) => { const cs = stRef.current; persist({ ...cs, list: cs.list.map((x) => (x.id === d.id ? fn(structuredClone(x)) : x)) }, snapshot); };
   const set = (path, v) => update((x) => { const k = path.split('.'); let o = x; k.slice(0, -1).forEach((p) => (o = o[p] ??= {})); o[k.at(-1)] = v; return x; });
   const moveSec = (from, to) => update((x) => {
     const o = [...(x.order || Object.keys(SECTIONS))]; const a = o.indexOf(from), b = o.indexOf(to);
     if (a < 0 || b < 0) return x; o.splice(a, 1); o.splice(b, 0, from); x.order = o; return x;
   });
-  const stampAt = (p, transient) => (p ? update((x) => { x.stampPos = p; return x; }, false) : update((x) => x, true));
+  // سحب الختم: تُسجَّل الحالة قبل السحب مرة واحدة للتراجع، ويبقى الختم حيث أُفلت
+  const stampAt = (p) => {
+    if (p) { dragFrom.current ??= stRef.current; update((x) => { x.stampPos = p; return x; }, false); return; }
+    const from = dragFrom.current; dragFrom.current = null;
+    if (from) setHist((h) => ({ undo: [...h.undo.slice(-40), from], redo: [] }));
+  };
   const moveCol = (from, to) => update((x) => {
     const a = x.columns.findIndex((c) => c.key === from), b = x.columns.findIndex((c) => c.key === to);
     if (a < 0 || b < 0 || a === b) return x;
@@ -385,8 +396,10 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
       <Field label="أسلوب رؤوس الأعمدة">
         <select className="ctl" value={d.heads || ''} onChange={(e) => set('heads', e.target.value)}>{Object.entries(HEADS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       </Field>
-      {!free && <Range label="عدد أسطر الورقة (وما زاد يُنقل لصفحة جديدة)" value={d.table.rows} min={6} max={30} onChange={(v) => set('table.rows', v)} />}
-      {free && <p className="text-[12px] text-muted">عدد أسطر الصفحة يتحدد من ارتفاع عنصر الجدول، والبنود الزائدة تُطبع في صفحات متسلسلة.</p>}
+      <Tog label="عدد الأسطر تلقائي (أسطر بعدد الفقرات فقط)" value={!!d.table.auto} onChange={(v) => set('table.auto', v)} />
+      {!free && <Range label={d.table.auto ? 'أقصى عدد أسطر في الورقة (وما زاد يُنقل لصفحة جديدة)' : 'عدد أسطر الورقة (وما زاد يُنقل لصفحة جديدة)'} value={d.table.rows} min={6} max={30} onChange={(v) => set('table.rows', v)} />}
+      {free && <p className="text-[12px] text-muted">{d.table.auto ? 'أقصى' : ''} عدد أسطر الصفحة يتحدد من ارتفاع عنصر الجدول، والبنود الزائدة تُطبع في صفحات متسلسلة.</p>}
+      {d.table.auto ? <p className="text-[12px] text-muted leading-6 bg-raise border border-line rounded-ctl px-3 py-2">قفل الفاتورة معطّل لأن الجدول لا يحتوي أسطراً فارغة؛ ينتهي الجدول بآخر فقرة.</p> : <>
       <span className="lbl !mb-0 mt-1">قفل الفاتورة بعد آخر فقرة</span>
       <div className="grid grid-cols-2 gap-1.5">
         {Object.entries(CLOSE).map(([k, l]) => <button key={k} type="button" onClick={() => set('table.close', k)}
@@ -394,8 +407,9 @@ function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol, free }) {
       </div>
       <Tog label="كتابة عدد الفقرات على خط القفل" value={d.table.closeText !== false} onChange={(v) => set('table.closeText', v)} />
       <Color label="لون قلم القفل" value={d.table.closeColor || '#1F3B8F'} onChange={(v) => set('table.closeColor', v)} />
+      </>}
       <Tog label="خطوط منقطة بين الأسطر" value={d.table.lined} onChange={(v) => set('table.lined', v)} />
-      <Tog label="ترقيم الأسطر الفارغة" value={d.table.numbered} onChange={(v) => set('table.numbered', v)} />
+      {!d.table.auto && <Tog label="ترقيم الأسطر الفارغة" value={d.table.numbered} onChange={(v) => set('table.numbered', v)} />}
     </div>
   );
 }

@@ -3,27 +3,36 @@ import { flushSync } from 'react-dom';
 import { InvoicePages, toDoc } from './Invoice.jsx';
 import { activeDesign } from '../lib/designs.js';
 import { loadFont } from '../lib/theme.js';
+import { warm, printSettings, docMarkOf, baked, IMG } from '../lib/flat.js';
 
 /** يرسم المستند في عنصر مؤقت ويطبعه ثم يزيله من الذاكرة */
-export function printDoc(node) {
+let busy = false;
+export async function printDoc(node) {
+  if (busy) return;
+  busy = true;
+  document.getElementById('print')?.remove();
   const el = document.createElement('div');
   el.id = 'print';
   document.body.appendChild(el);
   const root = createRoot(el);
   flushSync(() => root.render(node));
-  const done = () => { root.unmount(); el.remove(); removeEventListener('afterprint', done); };
+  // لا تُفتح الطباعة قبل اكتمال فك الصور وتحميل الخطوط، فتظهر المعاينة دفعة واحدة دون إعادة رسم
+  await Promise.all([...el.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
+  await document.fonts.ready;
+  const done = () => { root.unmount(); el.remove(); removeEventListener('afterprint', done); busy = false; };
   addEventListener('afterprint', done);
-  setTimeout(() => window.print(), 60);
+  requestAnimationFrame(() => setTimeout(() => window.print(), 0));
+  setTimeout(() => { busy = false; }, 1500);
 }
 
 /** طباعة فاتورة أو أمر صيانة بالنموذج المختار في «تصميم الفواتير» */
 export async function printInvoice(settings, data) {
   const d = activeDesign(settings);
-  await loadFont(d.font);
+  await Promise.all([loadFont(d.font), warm(settings, d)]);
   const page = d.paper === 'A5' ? 'A5' : 'A4';
-  printDoc(<>
+  await printDoc(<>
     <style>{`@page { size: ${page}; margin: 0; }`}</style>
-    <InvoicePages d={d} s={settings} doc={toDoc(data)} />
+    <InvoicePages d={d} s={printSettings(settings)} doc={toDoc(data)} />
   </>);
 }
 
@@ -34,10 +43,10 @@ const td = { border: `1px solid ${c.line}`, padding: '5px 8px', fontSize: 12 };
 export function Doc({ s, title, no, date, meta = [], children, totals = [], sign = ['المستلم', 'المحاسب', 'المدير'], ids }) {
   return (
     <div dir="rtl" style={{ fontSize: 12.5, color: '#111', position: 'relative' }}>
-      {s.logo && <img src={s.logo} alt="" style={{ position: 'fixed', top: '35%', left: '50%', width: 300, transform: 'translate(-50%,-50%)', opacity: 0.06 }} />}
+      {s.logo && <img src={docMarkOf(s.markSrc || s.logo).src} alt="" style={{ position: 'fixed', top: '35%', left: '50%', width: 300, transform: 'translate(-50%,-50%)', opacity: docMarkOf(s.markSrc || s.logo).op }} />}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: `2px solid #111`, paddingBottom: 10, marginBottom: 14 }}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          {s.logo && <img src={s.logo} alt="" style={{ width: 62, height: 62, objectFit: 'contain' }} />}
+          {s.logo && <img src={baked(s.logo, IMG.logo)} alt="" style={{ width: 62, height: 62, objectFit: 'contain' }} />}
           <div>
             <div style={{ fontSize: 19, fontWeight: 700 }}>{s.company || 'ورشة الديزل'}</div>
             <div style={{ color: c.muted }}>{[s.address, s.phone && `هاتف ${s.phone}`].filter(Boolean).join(' — ')}</div>
@@ -65,7 +74,7 @@ export function Doc({ s, title, no, date, meta = [], children, totals = [], sign
       {ids && (s.tax_id_front || s.tax_id_back) && (
         <div style={{ display: 'flex', gap: 14, alignItems: 'flex-end', marginTop: 18 }}>
           <span style={{ color: c.muted }}>الهوية الضريبية:</span>
-          {[s.tax_id_front, s.tax_id_back].filter(Boolean).map((x, i) => <img key={i} src={x} alt="" style={{ width: 160, border: `1px solid ${c.line}`, borderRadius: 4 }} />)}
+          {[s.tax_id_front, s.tax_id_back].filter(Boolean).map((x, i) => <img key={i} src={baked(x, IMG.ids)} alt="" style={{ width: 160, border: `1px solid ${c.line}`, borderRadius: 4 }} />)}
         </div>
       )}
       <div style={{ display: 'flex', justifyContent: 'space-around', marginTop: 44 }}>

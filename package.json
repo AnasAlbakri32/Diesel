@@ -1,7 +1,7 @@
 {
   "name": "diesel",
   "private": true,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -9,8 +9,13 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource/almarai": "^5.3.0",
+    "@fontsource/amiri": "^5.3.0",
     "@fontsource/cairo": "^5.1.0",
+    "@fontsource/changa": "^5.3.0",
+    "@fontsource/el-messiri": "^5.3.0",
     "@fontsource/ibm-plex-sans-arabic": "^5.1.0",
+    "@fontsource/noto-kufi-arabic": "^5.3.0",
     "@fontsource/readex-pro": "^5.1.0",
     "@fontsource/tajawal": "^5.1.0",
     "@tauri-apps/api": "^2.1.1",

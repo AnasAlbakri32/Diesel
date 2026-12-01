@@ -28,6 +28,7 @@ const workers = [
   { id: 1, name: 'مصطفى خالد', craft: 'فني محركات', phone: '07701234567', wage_type: 'daily', rate: 35000, active: 1, balance: 210000, month_earn: 245000 },
   { id: 2, name: 'أحمد سالم', craft: 'كهربائي آليات', wage_type: 'daily', rate: 30000, active: 1, balance: 0, month_earn: 120000 },
   { id: 3, name: 'يوسف عثمان', craft: 'خراط', wage_type: 'monthly', rate: 900000, active: 1, balance: 450000, month_earn: 900000 },
+  { id: 4, name: 'علي حسين', craft: 'لحام', wage_type: 'weekly', rate: 250000, active: 1, balance: 500000, month_earn: 750000, birth: '1994-03-12', start: '2026-09-01', has_id: 1 },
 ];
 
 const report = {
@@ -87,9 +88,11 @@ const api = {
     jobs: jobs.slice(2).map((j) => ({ ...j, profit: 120000, diagnosis: 'تآكل في سيلات الجك', parts: [{ name: 'طقم سيلات جك ذراع', qty: 1, price: 95000, cost: 70000 }], labor: [{ work: 'فتح الجك وتبديل السيلات', amount: 100000 }] })),
     invoices: [{ id: 2, no: 'INV-0019', kind: 'sale', date: '2026-11-18', total: 95000, paid: 0, profit: 25000, items: [{ name: 'طقم سيلات جك ذراع', origin: 'تايواني', unit: 'طقم', qty: 1, price: 95000 }] }] }),
   workers_list: () => workers,
+  worker_ids: () => ({ id_front: null, id_back: null }),
   worker_entries: () => [
     { id: 4, date: '2026-12-01', kind: 'advance', amount: 50000, notes: 'سلفة' },
     { id: 3, date: '2026-11-30', kind: 'pay', amount: 175000, notes: 'أجور الأسبوع' },
+    { id: 5, date: '2026-11-26', kind: 'earn', amount: 250000, notes: 'أجر الأسبوع المنتهي في 26/11/2026', auto: 1 },
     { id: 2, date: '2026-11-30', kind: 'earn', days: 6, amount: 210000, notes: 'أسبوع 24 – 30 تشرين الثاني' },
     { id: 1, date: '2026-11-23', kind: 'earn', days: 6, amount: 210000, notes: 'أسبوع 17 – 23 تشرين الثاني' }],
   report_run: () => report,
