@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, ReceiptText, Printer, Trash2, ArrowLeftRight, UserRound, Truck, Undo2 } from 'lucide-react';
+import { Plus, ReceiptText, Printer, Trash2, ArrowLeftRight, UserRound, Truck, Undo2, FileDown } from 'lucide-react';
 import { PickDoc, ReturnEditor, SRC } from '../components/Returns.jsx';
 import { Page, SearchBox, Modal, Field, Input, Empty, Tabs, useLoad, useUI } from '../components/ui.jsx';
 import Items from '../components/Items.jsx';
@@ -154,9 +154,9 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert, onReturn }) {
     if (!(await confirm(`حذف ${KIND[v.kind]} ${v.no}؟`))) return;
     call('invoice_delete', { id: v.id }).then(() => { say('تم الحذف'); onSaved(); }).catch((e) => say(e, true));
   };
-  const print = () => printInvoice(settings, {
+  const print = (pdf) => printInvoice(settings, {
     ...docOf({ ...v, customer: cust?.name || v.customer, address: cust?.address || v.address, machine: mach?.name, type_name: mach?.type_name, machine_code: mach?.code, machine_serial: mach?.serial }, items),
-  }, { onNotes: (n) => call('doc_notes', { kind: 'sale', id: v.id, notes: n }).then(() => setV((o) => ({ ...o, notes: n }))) }).catch((e) => say(e, true));
+  }, { pdf: pdf === true, onNotes: (n) => call('doc_notes', { kind: 'sale', id: v.id, notes: n }).then(() => setV((o) => ({ ...o, notes: n }))) }).catch((e) => say(e, true));
   const profit = items.reduce((a, x) => a + x.qty * (x.price - (x.cost || 0)), 0) - (+v.discount || 0);
 
   return (
@@ -165,7 +165,8 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert, onReturn }) {
         <button className="can-edit btn btn-main" onClick={save}>حفظ</button>
         <button className="can-edit btn" onClick={() => save(true)}><Printer size={16} />حفظ وطباعة</button>
         {v.id && <>
-          <button className="btn" onClick={print}><Printer size={16} />طباعة</button>
+          <button className="btn" onClick={() => print()}><Printer size={16} />طباعة</button>
+          <button className="btn" onClick={() => print(true)}><FileDown size={16} />PDF</button>
           {!isSale && <button className="btn" onClick={() => onConvert(v, items)}><ArrowLeftRight size={16} />تحويل إلى فاتورة بيع</button>}
           {isSale && <button className="can-edit btn" onClick={() => onReturn(v)}><Undo2 size={16} />راجع</button>}
           <button className="can-del btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button>

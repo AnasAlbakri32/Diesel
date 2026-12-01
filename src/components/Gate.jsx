@@ -45,7 +45,7 @@ export function Splash({ done }) {
         <h1 className="text-[40px] font-extrabold mt-4 head tracking-tight">ورشة الديزل</h1>
         <p className="text-muted mt-1">إدارة صيانة الآليات والمعدات الثقيلة وقطع غيارها</p>
         <div className="w-64 h-1.5 rounded-full bg-line mt-8 overflow-hidden"><div className="h-full bg-accent rounded-full splash-bar" /></div>
-        <span className="text-[12px] text-muted mt-3 num">الإصدار 1.8.0</span>
+        <span className="text-[12px] text-muted mt-3 num">الإصدار 1.9.0</span>
       </div>
     </div>
   );

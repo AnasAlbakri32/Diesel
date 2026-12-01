@@ -199,7 +199,7 @@ function useH(d, s) {
 const Img = ({ src, art, c, w = 150 }) => (src ? <img src={src} alt="" style={{ width: w, maxHeight: w * 0.65, objectFit: 'contain' }} /> : <Art kind={art} c={c} w={w} />);
 
 // المدير المفوض والرقم الضريبي ضمن بيانات الورشة في الترويسة
-function Header({ d, s }) {
+export function Header({ d, s }) {
   const h = useH(d, s), t = layoutOf(d);
   const extra = ['band', 'geo', 'frame', 'pills', 'simple', 'services'].includes(t) && [t === 'services' ? null : h.manager, h.tax].filter(Boolean);
   return (

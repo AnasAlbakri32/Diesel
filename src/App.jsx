@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutGrid, Truck, Cog, Wrench, ReceiptText, FileSpreadsheet, Database, Settings, HardHat, Palette, ChevronDown, Check, Building2, Wallet, Users, LogOut, KeyRound } from 'lucide-react';
+import { LayoutGrid, Truck, Cog, Wrench, ReceiptText, FileSpreadsheet, Database, Settings, HardHat, Palette, ChevronDown, Check, Building2, Wallet, Users, LogOut, KeyRound, ScrollText } from 'lucide-react';
 import { UIProvider, phonesText, Modal, Field, useUI } from './components/ui.jsx';
 import { Splash, Login, WorkshopPick } from './components/Gate.jsx';
 import { call } from './lib/api.js';
@@ -23,6 +23,7 @@ const pages = {
   workers: { label: 'أجور العمال', icon: HardHat, C: lazy(() => import('./pages/Workers.jsx')) },
   expenses: { label: 'المصاريف', icon: Wallet, C: lazy(() => import('./pages/Expenses.jsx')) },
   reports: { label: 'التقارير', icon: FileSpreadsheet, C: lazy(() => import('./pages/Reports.jsx')) },
+  statements: { label: 'الكشوفات', icon: ScrollText, C: lazy(() => import('./pages/Statements.jsx')) },
   designer: { label: 'تصميم الفواتير', icon: Palette, C: lazy(() => import('./pages/Designer.jsx')), min: 2 },
   base: { label: 'البيانات الأساسية', icon: Database, C: lazy(() => import('./pages/BaseData.jsx')) },
   settings: { label: 'الإعدادات', icon: Settings, C: lazy(() => import('./pages/SettingsPage.jsx')), min: 2 },
@@ -152,7 +153,7 @@ function Main({ user, can, logout }) {
             <button onClick={() => setMenu(menu === 'user' ? null : 'user')} className="w-full flex items-center gap-3 p-1.5 rounded-box side-hover text-right">
               <span className="w-9 h-9 rounded-full grid place-items-center text-white font-bold head shrink-0" style={{ background: user.color || 'var(--accent)' }}>{user.name.trim()[0]}</span>
               <span className="min-w-0 flex-1"><span className="block font-semibold text-[13.5px] truncate">{user.name}</span>
-                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.8.0</span></span>
+                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.9.0</span></span>
             </button>
             {menu === 'user' && (
               <div className="absolute z-30 bottom-full mb-1 inset-x-3 box !bg-raise p-1.5 pop">

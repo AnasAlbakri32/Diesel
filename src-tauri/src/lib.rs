@@ -35,6 +35,55 @@ fn app_ready(w: tauri::WebviewWindow) {
     let _ = w.set_focus();
 }
 
+/// حفظ المستند المعروض للطباعة ملف PDF مباشرة من محرك العرض (نصوص حقيقية بجودة الطباعة نفسها)
+#[tauri::command]
+async fn pdf_save(w: tauri::WebviewWindow, path: String, width: f64, height: f64, margin: f64) -> R<()> {
+    #[cfg(windows)]
+    {
+        use webview2_com::{Microsoft::Web::WebView2::Win32::*, PrintToPdfCompletedHandler};
+        use windows_core::{Interface, HSTRING, PCWSTR};
+        let (tx, rx) = std::sync::mpsc::channel::<Result<bool, String>>();
+        let tx0 = tx.clone();
+        w.with_webview(move |wv| {
+            let run = || -> windows_core::Result<()> { unsafe {
+                let core = wv.controller().CoreWebView2()?;
+                let env: ICoreWebView2Environment6 = core.cast::<ICoreWebView2_2>()?.Environment()?.cast()?;
+                let ps = env.CreatePrintSettings()?;
+                ps.SetShouldPrintBackgrounds(true)?;
+                ps.SetShouldPrintHeaderAndFooter(false)?;
+                ps.SetOrientation(COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT)?;
+                ps.SetPageWidth(width)?;
+                ps.SetPageHeight(height)?;
+                ps.SetMarginTop(margin)?;
+                ps.SetMarginBottom(margin)?;
+                ps.SetMarginLeft(margin)?;
+                ps.SetMarginRight(margin)?;
+                let tx = tx.clone();
+                let h = PrintToPdfCompletedHandler::create(Box::new(move |res, ok| {
+                    let _ = tx.send(res.map(|_| ok).map_err(|x| x.to_string()));
+                    Ok(())
+                }));
+                let file = HSTRING::from(path.as_str());
+                core.cast::<ICoreWebView2_7>()?.PrintToPdf(PCWSTR(file.as_ptr()), &ps, &h)?;
+                Ok(())
+            } };
+            if let Err(x) = run() { let _ = tx0.send(Err(x.to_string())); }
+        }).map_err(e)?;
+        let r = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(std::time::Duration::from_secs(120))).await.map_err(e)?;
+        match r {
+            Ok(Ok(true)) => Ok(()),
+            Ok(Ok(false)) => Err("تعذّر إنشاء ملف PDF".into()),
+            Ok(Err(x)) => Err(format!("تعذّر إنشاء ملف PDF: {x}")),
+            Err(_) => Err("انتهت مهلة إنشاء ملف PDF".into()),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (w, path, width, height, margin);
+        Err("حفظ PDF متاح في نسخة ويندوز".into())
+    }
+}
+
 /// F11: التبديل بين ملء الشاشة الكامل والنافذة المكبّرة
 #[tauri::command]
 fn full_screen(w: tauri::WebviewWindow) {
@@ -290,9 +339,9 @@ fn job_save(s: S, job: Value, parts: Vec<Value>, labor: Vec<Value>) -> R<i64> {
         tx.execute("INSERT INTO job_labor(job_id,work,amount,warranty) VALUES(?1,?2,?3,?4)", params![jid, wk, a, l["warranty"].as_str().filter(|x| !x.is_empty())]).map_err(e)?;
         // كل وصف عمل يُحفظ مرة واحدة بطاقةً جاهزة بآخر كلفة وضمان استُخدما
         if !wk.is_empty() {
-            tx.execute("INSERT INTO labor_works(work,amount,warranty,uses,last) VALUES(?1,?2,?3,1,?4)
-                ON CONFLICT(work) DO UPDATE SET amount=excluded.amount, warranty=excluded.warranty, uses=uses+1, last=excluded.last",
-                params![wk, a, l["warranty"].as_str().filter(|x| !x.is_empty()), j["date_in"].as_str().unwrap_or("")]).map_err(e)?;
+            tx.execute("INSERT INTO works(type_id,work,amount,warranty,uses,last) VALUES(COALESCE((SELECT type_id FROM machines WHERE id=?5),0),?1,?2,?3,1,?4)
+                ON CONFLICT(type_id,work) DO UPDATE SET amount=excluded.amount, warranty=excluded.warranty, uses=uses+1, last=excluded.last",
+                params![wk, a, l["warranty"].as_str().filter(|x| !x.is_empty()), j["date_in"].as_str().unwrap_or(""), j["machine_id"].as_i64()]).map_err(e)?;
         }
     }
     tx.execute("UPDATE jobs SET parts_total=?1, labor_total=?2, total=?1+?2-COALESCE(discount,0) WHERE id=?3", params![pt, lt, jid]).map_err(e)?;
@@ -483,13 +532,14 @@ fn return_save(s: S, ret: Value, items: Vec<Value>) -> R<i64> {
 
 /// بطاقات أوصاف العمل المحفوظة
 #[tauri::command]
-fn works_list(s: S) -> R<Vec<Value>> {
-    rows(&lock(&s), "SELECT * FROM labor_works ORDER BY uses DESC, work", [])
+fn works_list(s: S, type_id: Option<i64>) -> R<Vec<Value>> {
+    // أوصاف كل نوع آلية منفصلة عن غيره
+    rows(&lock(&s), "SELECT * FROM works WHERE type_id=?1 ORDER BY uses DESC, work", [type_id.unwrap_or(0)])
 }
 
 #[tauri::command]
 fn work_delete(s: S, id: i64) -> R<()> {
-    lock(&s).execute("DELETE FROM labor_works WHERE id=?1", [id]).map(|_| ()).map_err(e)
+    lock(&s).execute("DELETE FROM works WHERE id=?1", [id]).map(|_| ()).map_err(e)
 }
 
 /// الملاحظات المكتوبة عند الطباعة تُحفظ مع المستند
@@ -497,6 +547,66 @@ fn work_delete(s: S, id: i64) -> R<()> {
 fn doc_notes(s: S, kind: String, id: i64, notes: String) -> R<()> {
     let t = if kind == "job" { "jobs" } else { "invoices" };
     lock(&s).execute(&format!("UPDATE {t} SET notes=NULLIF(?1,'') WHERE id=?2"), params![notes.trim(), id]).map(|_| ()).map_err(e)
+}
+
+/* ---------- الكشوفات الرسمية: أدوات احتياطية ثم أجور عمل لزبون خلال فترة ---------- */
+
+/// سطور الكشف: المواد من فواتير البيع (وقطع الأوامر القديمة) وأجور العمل من أوامر الصيانة، مطروحاً منها الراجع
+#[tauri::command]
+fn statement_source(s: S, f: Value) -> R<Value> {
+    let c = lock(&s);
+    let p = params![id(&f, "customer_id"), q(&f, "from"), q(&f, "to"), id(&f, "machine_id"), ws(&s)];
+    let ret = "(SELECT COALESCE(SUM(ri.qty),0) FROM invoice_items ri JOIN invoices r ON r.id=ri.invoice_id WHERE r.kind='return' AND ri.src_line=";
+    let mach = "mt.name type_name, m.name machine, m.code machine_code, m.serial machine_serial";
+    let parts = rows(&c, &format!("SELECT * FROM (
+        SELECT 'i:'||i.id src, v.no doc, v.date, {mach}, i.name, i.origin, i.unit, i.qty - {ret}'i:'||i.id) qty, i.price
+          FROM invoice_items i JOIN invoices v ON v.id=i.invoice_id LEFT JOIN machines m ON m.id=v.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id
+          WHERE v.kind='sale' AND v.customer_id=?1 AND v.date BETWEEN ?2 AND ?3 AND (?4=0 OR v.machine_id=?4) AND v.workshop_id=?5
+        UNION ALL SELECT 'p:'||i.id, j.no, j.date_in, {mach}, i.name, p.brand, p.unit, i.qty - {ret}'p:'||i.id), i.price
+          FROM job_parts i JOIN jobs j ON j.id=i.job_id LEFT JOIN parts p ON p.id=i.part_id LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id
+          WHERE COALESCE(j.customer_id,m.customer_id)=?1 AND j.date_in BETWEEN ?2 AND ?3 AND (?4=0 OR j.machine_id=?4) AND j.workshop_id=?5)
+        WHERE qty>0 ORDER BY date, doc"), p)?;
+    let labor = rows(&c, &format!("SELECT 'l:'||l.id src, j.no doc, j.date_in date, {mach}, COALESCE(NULLIF(l.work,''),'أجور عمل') name, l.amount price, l.warranty
+        FROM job_labor l JOIN jobs j ON j.id=l.job_id LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id
+        WHERE COALESCE(j.customer_id,m.customer_id)=?1 AND j.date_in BETWEEN ?2 AND ?3 AND (?4=0 OR j.machine_id=?4) AND j.workshop_id=?5
+          AND l.amount>0 AND {ret}'l:'||l.id)=0 ORDER BY j.date_in, j.no, l.id"), p)?;
+    // خصومات المستندات تظهر سطراً مستقلاً في كل قسم
+    let disc = one(&c, "SELECT
+        (SELECT COALESCE(SUM(discount),0) FROM invoices v WHERE v.kind='sale' AND v.customer_id=?1 AND v.date BETWEEN ?2 AND ?3 AND (?4=0 OR v.machine_id=?4) AND v.workshop_id=?5) parts,
+        (SELECT COALESCE(SUM(j.discount),0) FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id WHERE COALESCE(j.customer_id,m.customer_id)=?1 AND j.date_in BETWEEN ?2 AND ?3 AND (?4=0 OR j.machine_id=?4) AND j.workshop_id=?5) labor", p)?;
+    Ok(json!({ "parts": parts, "labor": labor, "discount": disc }))
+}
+
+#[tauri::command]
+fn statements_list(s: S, q: String) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT st.id, st.no, st.date, st.date_from, st.date_to, st.subject, st.total, c.name customer, m.name machine
+        FROM statements st LEFT JOIN customers c ON c.id=st.customer_id LEFT JOIN machines m ON m.id=st.machine_id
+        WHERE st.workshop_id=?2 AND (?1='' OR st.no LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%' OR st.subject LIKE '%'||?1||'%')
+        ORDER BY st.date DESC, st.id DESC", params![q, ws(&s)])
+}
+
+#[tauri::command]
+fn statement_get(s: S, id: i64) -> R<Value> {
+    one(&lock(&s), "SELECT st.*, c.name customer FROM statements st LEFT JOIN customers c ON c.id=st.customer_id WHERE st.id=?1", [id])
+}
+
+#[tauri::command]
+fn statement_save(s: S, item: Value) -> R<i64> {
+    let w = ws(&s);
+    let c = lock(&s);
+    let mut it = item.clone();
+    if it["id"].is_null() {
+        it["workshop_id"] = json!(w);
+        it["no"] = json!(next_no(&c, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM statements WHERE workshop_id=?1", "STM", w)?);
+    }
+    let mut f = vec!["no", "date", "customer_id", "date_from", "date_to", "machine_id", "addressee", "subject", "intro", "outro", "sign_name", "sign_title", "copies", "opts", "data", "total"];
+    if it["id"].is_null() { f.push("workshop_id"); }
+    upsert(&c, "statements", &f, &it)
+}
+
+#[tauri::command]
+fn statement_delete(s: S, id: i64) -> R<()> {
+    lock(&s).execute("DELETE FROM statements WHERE id=?1", [id]).map(|_| ()).map_err(e)
 }
 
 /* ---------- العمال وأجورهم (لكل ورشة عمالها) ---------- */
@@ -899,6 +1009,7 @@ pub fn run() {
             customers_list, customer_save, customer_delete, machines_list, machine_get, machine_save, machine_delete,
             parts_list, part_save, part_delete, part_prices, jobs_list, job_get, job_save, job_delete,
             invoices_list, invoice_get, invoice_save, invoice_delete, dashboard,
+            statement_source, statements_list, statement_get, statement_save, statement_delete, pdf_save,
             return_source, return_docs, returns_list, return_save, works_list, work_delete, doc_notes,
             workers_list, worker_save, worker_ids, worker_delete, worker_entries, entry_save, entry_delete,
             workshops_list, workshop_save, workshop_delete, workshop_use, designs_get, designs_set, ui_zoom, exec_report,

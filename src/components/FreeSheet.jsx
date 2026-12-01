@@ -415,3 +415,27 @@ export function block(k, y, c) {
 
 /** ارتفاع تقريبي لكل قسم لترتيب الأقسام تحت بعضها */
 export const BLOCK_H = { head_band: 220, head_center: 210, head_split: 196, meta: 132, meta_box: 130, items: 610, terms: 112, signs: 74, foot_band: 46, frame: 0 };
+
+// الحقول الخاصة بالفاتورة نفسها: عناصرها لا تدخل في ترويسة الخطابات والكشوفات
+const DOC_TOKENS = /\{(no|date|title|customer|customer_address|machine|total|total_words|discount|paid|remaining|items_count|valid_until|page_info|notes|warranty)\}/;
+
+/** ترويسة التصميم الحر لاستخدامها في الكشوفات: العناصر الواقعة فوق الجدول عدا حقول الفاتورة */
+export function FreeHeader({ d, s = {} }) {
+  const els = d.els || [];
+  const tb = els.find((e) => e.type === 'table');
+  const limit = tb ? tb.y : 260;
+  const head = els.filter((e) => e.type !== 'frame' && e.type !== 'table' && e.type !== 'total' && e.y + e.h <= limit + 2
+    && !(e.text && DOC_TOKENS.test(e.text)) && e.src !== 'stamp');
+  if (!head.length) return null;
+  const H = Math.max(...head.map((e) => e.y + e.h));
+  const v = values(s, { rows: [], total: 0 });
+  return (
+    <div style={{ position: 'relative', height: H, margin: '-34px -34px 8px', width: PAGE.w }}>
+      {head.map((el) => (
+        <div key={el.id} style={{ position: 'absolute', left: el.x, top: el.y, width: el.w, height: el.h }}>
+          <div style={{ width: '100%', height: '100%', transform: el.st?.rot ? `rotate(${el.st.rot}deg)` : undefined }}><El e={el} d={d} s={s} doc={{ rows: [], total: 0 }} v={v} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}

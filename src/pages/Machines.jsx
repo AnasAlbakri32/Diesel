@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Truck, Pencil, Trash2, Wrench, History, LayoutGrid, List, ImagePlus, ReceiptText, ChevronDown, Printer, Undo2 } from 'lucide-react';
+import { Plus, Truck, Pencil, Trash2, Wrench, History, LayoutGrid, List, ImagePlus, ReceiptText, ChevronDown, Printer, Undo2, FileDown } from 'lucide-react';
 import { Page, SearchBox, Select, Modal, Field, Input, Empty, Tabs, useLoad, useUI } from '../components/ui.jsx';
 import { Art } from '../components/Invoice.jsx';
 import { printDoc, Doc, Grid } from '../components/Print.jsx';
@@ -185,7 +185,7 @@ function MachineHistory({ id, onClose }) {
       ...e.x.labor.map((l) => ({ d: l.work || 'أجور عمل', q: '', p: '', a: money(l.amount), w: wl(l.warranty, e.date) }))]
     : e.x.items.map((i) => ({ d: [i.name, i.origin].filter(Boolean).join(' — '), q: `${qty(i.qty)} ${i.unit || ''}`, p: money(i.price), a: money(i.qty * i.price), w: wl(i.warranty, e.date, e.type !== 'sale') }));
 
-  const print = () => printDoc(
+  const print = (pdf) => printDoc(
     <Doc s={settings} title="السجل التاريخي للآلية" date={dmy(new Date().toLocaleDateString('en-CA'))} sign={['المدقق', 'المدير المفوض']} meta={info}
       totals={stats.slice(1).map(([k, v]) => [k, v])}>
       {events.map((e) => (
@@ -195,14 +195,15 @@ function MachineHistory({ id, onClose }) {
           <Grid cols={[['d', 'التفاصيل'], ['q', 'العدد'], ['p', 'السعر'], ['a', 'المبلغ']]} rows={lines(e).map(({ w, ...r }) => r)} />
         </div>
       ))}
-    </Doc>,
+    </Doc>, { pdf: pdf === true, name: `سجل الآلية ${m.code || m.name}` },
   );
 
   return (
-    <Modal title={`${m.name}${m.code ? ' · ' + m.code : ''}`} onClose={onClose} wide
+    <Modal onPrint={() => print()} title={`${m.name}${m.code ? ' · ' + m.code : ''}`} onClose={onClose} wide
       footer={<>
         <button className="btn btn-main" onClick={() => go('jobs', { k: Date.now(), new: true, machine_id: m.id, customer_id: m.customer_id })}><Wrench size={16} />أمر صيانة لهذه الآلية</button>
-        <button className="btn mr-auto" onClick={print}><Printer size={16} />طباعة السجل</button>
+        <button className="btn mr-auto" onClick={() => print()}><Printer size={16} />طباعة السجل</button>
+        <button className="btn" onClick={() => print(true)}><FileDown size={16} />PDF</button>
       </>}>
       <div className="flex gap-3 mb-5">
         <div className="w-60 shrink-0"><MachineThumb m={m} h="h-40" /></div>

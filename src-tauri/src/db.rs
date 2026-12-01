@@ -69,6 +69,12 @@ CREATE TABLE IF NOT EXISTS worker_entries(
   date TEXT, kind TEXT, days REAL, amount REAL, notes TEXT);
 CREATE TABLE IF NOT EXISTS labor_works(
   id INTEGER PRIMARY KEY, work TEXT NOT NULL UNIQUE COLLATE NOCASE, amount REAL DEFAULT 0, warranty TEXT, uses INTEGER DEFAULT 0, last TEXT);
+CREATE TABLE IF NOT EXISTS works(
+  id INTEGER PRIMARY KEY, type_id INTEGER NOT NULL DEFAULT 0, work TEXT NOT NULL COLLATE NOCASE, amount REAL DEFAULT 0, warranty TEXT, uses INTEGER DEFAULT 0, last TEXT,
+  UNIQUE(type_id, work));
+CREATE TABLE IF NOT EXISTS statements(
+  id INTEGER PRIMARY KEY, workshop_id INTEGER, no TEXT, date TEXT, customer_id INTEGER, date_from TEXT, date_to TEXT, machine_id INTEGER,
+  addressee TEXT, subject TEXT, intro TEXT, outro TEXT, sign_name TEXT, sign_title TEXT, copies TEXT, opts TEXT, data TEXT, total REAL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_went ON worker_entries(worker_id, date);
 CREATE INDEX IF NOT EXISTS ix_parts_cat ON parts(category_id);
 CREATE INDEX IF NOT EXISTS ix_mach_type ON machines(type_id);
@@ -103,6 +109,18 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
     // كل ورشة تحتفظ بنماذج فواتيرها الخاصة؛ تُنسخ إليها النماذج المشتركة القديمة مرة واحدة
     c.execute_batch("UPDATE workshops SET designs=(SELECT value FROM settings WHERE key='designs') WHERE designs IS NULL;").map_err(e)?;
     // أوصاف العمل السابقة تصبح بطاقات جاهزة مرة واحدة
+    // أوصاف العمل مصنفة حسب نوع الآلية: تُبنى مرة واحدة من سجل الأوامر السابقة
+    if scalar(&c, "SELECT COUNT(*) FROM works", [])? == 0.0 {
+        c.execute_batch("INSERT OR IGNORE INTO works(type_id,work,amount,warranty,uses,last)
+            SELECT COALESCE(m.type_id,0), TRIM(l.work),
+              (SELECT x.amount FROM job_labor x JOIN jobs y ON y.id=x.job_id LEFT JOIN machines z ON z.id=y.machine_id
+                WHERE TRIM(x.work)=TRIM(l.work) AND COALESCE(z.type_id,0)=COALESCE(m.type_id,0) ORDER BY x.id DESC LIMIT 1),
+              (SELECT x.warranty FROM job_labor x JOIN jobs y ON y.id=x.job_id LEFT JOIN machines z ON z.id=y.machine_id
+                WHERE TRIM(x.work)=TRIM(l.work) AND COALESCE(z.type_id,0)=COALESCE(m.type_id,0) ORDER BY x.id DESC LIMIT 1),
+              COUNT(*), MAX(j.date_in)
+            FROM job_labor l JOIN jobs j ON j.id=l.job_id LEFT JOIN machines m ON m.id=j.machine_id
+            WHERE TRIM(COALESCE(l.work,''))<>'' GROUP BY COALESCE(m.type_id,0), TRIM(l.work) COLLATE NOCASE;").map_err(e)?;
+    }
     if scalar(&c, "SELECT COUNT(*) FROM labor_works", [])? == 0.0 {
         c.execute_batch("INSERT OR IGNORE INTO labor_works(work,amount,uses,last)
             SELECT TRIM(l.work), (SELECT amount FROM job_labor x WHERE TRIM(x.work)=TRIM(l.work) ORDER BY x.id DESC LIMIT 1), COUNT(*), MAX(j.date_in)

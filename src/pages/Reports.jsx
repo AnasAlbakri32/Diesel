@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import ExecView, { PRINT_VARS } from './ExecReport.jsx';
-import { FileSpreadsheet, Printer, ReceiptText, Wrench, Cog, HardHat, Tags, TrendingUp, Users, ShoppingCart, ListTree, Rows3, Wallet, Scale } from 'lucide-react';
+import { FileSpreadsheet, Printer, ReceiptText, Wrench, Cog, HardHat, Tags, TrendingUp, Users, ShoppingCart, ListTree, Rows3, Wallet, Scale, FileDown } from 'lucide-react';
 import { Page, Field, Input, Empty, Tabs, useUI } from '../components/ui.jsx';
 import { printDoc, Doc } from '../components/Print.jsx';
 import { call, pickSave } from '../lib/api.js';
@@ -75,7 +75,7 @@ export default function Reports() {
     call('export_xlsx', { path, data: { ...r, title, subtitle: `${scope} — ${period}`, grouped: showGroups } })
       .then(() => say('حُفظ ملف Excel')).catch((e) => say(e, true));
   };
-  const print = () => printDoc(
+  const print = (pdf) => printDoc(
     <Doc s={settings} title={title} date={`${scope} — ${period}`} sign={['المحاسب', 'المدير المفوض']}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10.5 }}>
         <thead><tr>{r.columns.map((c) => <th key={c.key} style={{ background: '#f4f1ec', border: '1px solid #d9d4cc', padding: '5px 4px', textAlign: 'right' }}>{c.label}</th>)}</tr></thead>
@@ -88,16 +88,16 @@ export default function Reports() {
         ))}
         <tfoot><Totals cols={r.columns} t={{ ...r.totals, margin: r.margin }} label="الإجمالي العام" print /></tfoot>
       </table>
-    </Doc>,
+    </Doc>, { pdf: pdf === true, name: `${title} ${f.to}` },
   );
   const count = raw?.groups.reduce((s, g) => s + g.rows.length, 0) ?? 0;
   const tot = raw?.totals ?? {};
   const execPeriod = `من ${dmy(f.from)} إلى ${dmy(f.to)}`;
-  const execPrint = () => printDoc(
+  const execPrint = (pdf) => printDoc(
     <div style={{ ...PRINT_VARS, fontFamily: 'var(--f-body)', color: '#1C1917' }}>
       <style>{'@page { size: A4 landscape; margin: 10mm; } .grid-t td, .grid-t th { padding: 4px 8px !important; }'}</style>
       <ExecView r={ex} scope={scope} period={execPeriod} user={user.name} logo={f.all ? null : settings.logo} print />
-    </div>,
+    </div>, { pdf: pdf === true, name: `تقرير الإدارة ${f.from} - ${f.to}`, landscape: true, margin: 10 },
   );
 
   const top = (
@@ -120,7 +120,10 @@ export default function Reports() {
 
   if (mode === 'exec') return (
     <Page title="التقارير" sub="تقرير إداري شامل يُقدَّم إلى الإدارة العليا مباشرة: المؤشرات والمقارنة والاتجاه وأعلى البنود"
-      actions={ex && <button className="btn btn-main" onClick={execPrint}><Printer size={16} />طباعة التقرير</button>}>
+      actions={ex && <>
+        <button className="btn" onClick={() => execPrint(true)}><FileDown size={16} />حفظ PDF</button>
+        <button className="btn btn-main" data-print onClick={() => execPrint()}><Printer size={16} />طباعة التقرير</button>
+      </>}>
       {top}
       <div className="flex-1 min-h-0 overflow-auto -mx-1 px-1">
         {ex ? <ExecView r={ex} scope={scope} period={execPeriod} user={user.name} logo={f.all ? null : settings.logo} /> : <div className="box"><Empty icon={Rows3} text="جارٍ إعداد التقرير…" /></div>}
@@ -131,7 +134,8 @@ export default function Reports() {
   return (
     <Page title="التقارير" sub="تقارير البيع والشراء والأرباح بالتفصيل أو كملخص، مع الصيانة والأجور والأسعار"
       actions={r && count > 0 && <>
-        <button className="btn" onClick={print}><Printer size={17} />طباعة</button>
+        <button className="btn" data-print onClick={() => print()}><Printer size={17} />طباعة</button>
+        <button className="btn" onClick={() => print(true)}><FileDown size={17} />PDF</button>
         <button className="btn btn-main" onClick={xlsx}><FileSpreadsheet size={17} />تصدير Excel</button>
       </>}>
       {top}

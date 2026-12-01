@@ -81,6 +81,13 @@ const api = {
   job_get: () => ({ job: { ...jobs[0], machine_id: 2, customer_id: 2, discount: 0, diagnosis: 'تلف في سيلات مضخة الهيدروليك وانسداد فلتر الراجع' },
     parts: [],
     labor: [{ work: 'تبديل فلتر وتغيير زيت الهيدروليك', amount: 60000, warranty: '3|m' }, { work: 'فحص ضغط المضخة', amount: 40000 }], returns: [{ id: 7, no: 'RET-0002' }] }),
+  statements_list: () => [{ id: 1, no: 'STM-0001', date: '2026-12-01', date_from: '2026-11-01', date_to: '2026-11-30', subject: 'كشف بالأدوات الاحتياطية وأجور العمل', total: 1245000, customer: 'مديرية بلدية الكوت' }],
+  statement_source: () => ({
+    parts: [['زيت هيدروليك 46', 'Shell', 'برميل', 1, 480000, 'INV-0021'], ['فلتر ديزل', 'CAT', 'قطعة', 2, 32000, 'INV-0021'], ['طقم سيلات جك ذراع', 'تايواني', 'طقم', 1, 95000, 'INV-0019'], ['فلتر هواء', 'Donaldson', 'قطعة', 1, 45000, 'INV-0023']]
+      .map(([name, origin, unit, qty, price, doc], i) => ({ src: `i:${i}`, doc, date: '2026-11-1' + i, name, origin, unit, qty, price, type_name: 'حفارة', machine: 'كوماتسو PC200', machine_code: '125', machine_serial: 'KMT200-88412' })),
+    labor: [['تبديل سيلات جك الذراع', 100000, 'JOB-0031'], ['صيانة البخاخات وتنظيفها', 150000, 'JOB-0033'], ['ضبط صمامات المحرك', 75000, 'JOB-0034']]
+      .map(([name, price, doc], i) => ({ src: `l:${i}`, doc, date: '2026-11-2' + i, name, price, warranty: '3|m', type_name: i ? 'شفل' : 'حفارة', machine: i ? 'كاتربلر 966H' : 'كوماتسو PC200', machine_code: i ? '88' : '125' })),
+    discount: { parts: 0, labor: 0 } }),
   works_list: () => [['تبديل فلتر وتغيير زيت الهيدروليك', 60000, '3|m', 14], ['فحص ضغط المضخة', 40000, '', 9], ['تبديل سيلات جك الذراع', 100000, '6|m', 7], ['صيانة البخاخات وتنظيفها', 150000, '1|m', 5], ['ضبط صمامات المحرك', 75000, '', 4], ['لحام قاعدة الذراع', 120000, '', 2]]
     .map(([work, amount, warranty, uses], id) => ({ id, work, amount, warranty, uses })),
   return_docs: () => [{ kind: 'sale', id: 1, no: 'INV-0021', date: '2026-11-22', total: 480000, customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H' }, { kind: 'job', id: 3, no: 'JOB-0031', date: '2026-11-20', total: 100000, customer: 'مديرية بلدية الكوت', machine: 'حفارة كوماتسو' }],

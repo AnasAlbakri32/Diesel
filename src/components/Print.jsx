@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Printer } from 'lucide-react';
+import { Printer, FileDown } from 'lucide-react';
+import { call, pickSave } from '../lib/api.js';
 import { Modal } from './ui.jsx';
 import { flushSync } from 'react-dom';
 import { InvoicePages, toDoc } from './Invoice.jsx';
@@ -8,10 +9,21 @@ import { activeDesign } from '../lib/designs.js';
 import { loadFont } from '../lib/theme.js';
 import { warm, printSettings, docMarkOf, baked, IMG } from '../lib/flat.js';
 
-/** يرسم المستند في عنصر مؤقت ويطبعه ثم يزيله من الذاكرة */
+const SIZES = { A4: [8.27, 11.69], A5: [5.83, 8.27] };
+const say = (t, bad) => window.__say?.(t, bad);
+
+/**
+ * يرسم المستند في عنصر مؤقت ثم يطبعه أو يحفظه ملف PDF، ويزيله من الذاكرة بعد ذلك.
+ * o: { pdf, name, size: 'A4'|'A5', landscape, margin (مم) }
+ */
 let busy = false;
-export async function printDoc(node) {
-  if (busy) return;
+export async function printDoc(node, o = {}) {
+  if (busy) return false;
+  let path = null;
+  if (o.pdf) {
+    path = await pickSave(`${(o.name || 'مستند').replace(/[\\/:*?"<>|]/g, '-')}.pdf`, 'pdf');
+    if (!path) return false;
+  }
   busy = true;
   document.getElementById('print')?.remove();
   const el = document.createElement('div');
@@ -19,56 +31,71 @@ export async function printDoc(node) {
   document.body.appendChild(el);
   const root = createRoot(el);
   flushSync(() => root.render(node));
-  // لا تُفتح الطباعة قبل اكتمال فك الصور وتحميل الخطوط، فتظهر المعاينة دفعة واحدة دون إعادة رسم
+  // لا تبدأ الطباعة قبل اكتمال فك الصور وتحميل الخطوط، فتظهر المعاينة دفعة واحدة دون إعادة رسم
   await Promise.all([...el.querySelectorAll('img')].map((i) => i.decode().catch(() => {})));
   await document.fonts.ready;
-  const done = () => { root.unmount(); el.remove(); removeEventListener('afterprint', done); busy = false; };
+  const cleanup = () => { root.unmount(); el.remove(); busy = false; };
+  if (o.pdf) {
+    const [w, h] = SIZES[o.size] || SIZES.A4;
+    try {
+      await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+      await call('pdf_save', { path, width: o.landscape ? h : w, height: o.landscape ? w : h, margin: (o.margin ?? 12) / 25.4 });
+      say(`حُفظ ملف PDF: ${path.split(/[\\/]/).pop()}`);
+      return path;
+    } catch (x) { say(String(x), true); return false; } finally { cleanup(); }
+  }
+  const done = () => { cleanup(); removeEventListener('afterprint', done); };
   addEventListener('afterprint', done);
   requestAnimationFrame(() => setTimeout(() => window.print(), 0));
   setTimeout(() => { busy = false; }, 1500);
+  return true;
 }
 
-/** نافذة الملاحظات قبل الطباعة: تُكتب على الفاتورة وتُحفظ معها. ترجع null عند الإلغاء */
-export function askNotes(initial = '', title = 'ملاحظات الفاتورة') {
+/** نافذة الملاحظات قبل الطباعة أو حفظ PDF: تُكتب على الفاتورة وتُحفظ معها. ترجع null عند الإلغاء */
+export function askNotes(initial = '', pdf = false) {
   return new Promise((resolve) => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     const root = createRoot(el);
     const end = (v) => { root.unmount(); el.remove(); resolve(v); };
-    root.render(<NotesDialog initial={initial} title={title} onDone={end} />);
+    root.render(<NotesDialog initial={initial} pdf={pdf} onDone={end} />);
   });
 }
 
-function NotesDialog({ initial, title, onDone }) {
+function NotesDialog({ initial, pdf, onDone }) {
   const [v, setV] = useState(initial || '');
-  const go = () => onDone(v);
+  const go = (asPdf) => onDone({ notes: v, pdf: asPdf });
   return (
-    <Modal title={title} onClose={() => onDone(null)}
-      footer={<><button className="btn btn-main" onClick={go}><Printer size={16} />طباعة</button><button className="btn btn-x" onClick={() => onDone(null)}>إلغاء</button></>}>
+    <Modal title="ملاحظات الفاتورة" onClose={() => onDone(null)} onPrint={() => go(false)}
+      footer={<>
+        <button className={`btn ${pdf ? '' : 'btn-main'}`} onClick={() => go(false)}><Printer size={16} />طباعة</button>
+        <button className={`btn ${pdf ? 'btn-main' : ''}`} onClick={() => go(true)}><FileDown size={16} />حفظ PDF</button>
+        <button className="btn btn-x" onClick={() => onDone(null)}>إلغاء</button>
+      </>}>
       <p className="text-[12.5px] text-muted mb-2">تُطبع الملاحظات أسفل جدول الفاتورة وتُحفظ معها. اتركها فارغة إذا لم تكن هناك ملاحظات.</p>
       <textarea autoFocus rows={4} className="ctl" value={v} onChange={(e) => setV(e.target.value)} placeholder="مثال: التسليم خلال ثلاثة أيام، الدفع عند الاستلام…"
-        onKeyDown={(e) => { if (e.key === 'Enter' && e.ctrlKey) go(); }} />
-      <p className="text-[11.5px] text-muted mt-1.5">Ctrl + Enter للطباعة مباشرة</p>
+        onKeyDown={(e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); go(pdf); } }} />
+      <p className="text-[11.5px] text-muted mt-1.5">Ctrl + Enter للمتابعة مباشرة</p>
     </Modal>
   );
 }
 
-/** طباعة فاتورة أو أمر صيانة بالنموذج المختار في «تصميم الفواتير»؛ تظهر نافذة الملاحظات أولاً */
-export async function printInvoice(settings, data, { onNotes, ask = true } = {}) {
+/** طباعة فاتورة أو أمر صيانة (أو حفظها PDF) بالنموذج المختار في «تصميم الفواتير»؛ تظهر نافذة الملاحظات أولاً */
+export async function printInvoice(settings, data, { onNotes, ask = true, pdf = false } = {}) {
   if (ask) {
-    const n = await askNotes(data.notes);
-    if (n === null) return false;
-    if ((n || '') !== (data.notes || '')) await onNotes?.(n);
-    data = { ...data, notes: n };
+    const r = await askNotes(data.notes, pdf);
+    if (r === null) return false;
+    if ((r.notes || '') !== (data.notes || '')) await onNotes?.(r.notes);
+    data = { ...data, notes: r.notes };
+    pdf = r.pdf;
   }
   const d = activeDesign(settings);
   await Promise.all([loadFont(d.font), warm(settings, d)]);
   const page = d.paper === 'A5' ? 'A5' : 'A4';
-  await printDoc(<>
+  return printDoc(<>
     <style>{`@page { size: ${page}; margin: 0; }`}</style>
     <InvoicePages d={d} s={printSettings(settings)} doc={toDoc(data)} />
-  </>);
-  return true;
+  </>, { pdf, name: [data.title, data.no].filter(Boolean).join(' '), size: page, margin: 0 });
 }
 
 const c = { line: '#d9d4cc', soft: '#f4f1ec', muted: '#6b6560' };

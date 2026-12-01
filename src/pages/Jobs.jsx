@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Wrench, Printer, Trash2, UserRound, Truck, ChevronRight, Phone, Undo2, Search, X, Hammer, ShieldCheck } from 'lucide-react';
+import { Plus, Wrench, Printer, Trash2, UserRound, Truck, ChevronRight, Phone, Undo2, Search, X, Hammer, ShieldCheck, FileDown } from 'lucide-react';
 import { Page, SearchBox, Modal, Field, Input, Area, Empty, Phones, phonesOf, phonesText, useLoad, useUI } from '../components/ui.jsx';
 import { WarrantyInput } from '../components/Warranty.jsx';
 import { ReturnEditor } from '../components/Returns.jsx';
@@ -206,9 +206,9 @@ function JobEditor({ init, onClose, onSaved }) {
     if (!(await confirm(`حذف أمر الصيانة ${j.no}؟`))) return;
     call('job_delete', { id: j.id }).then(() => { say('حُذف أمر الصيانة'); onSaved(); }).catch((e) => say(e, true));
   };
-  const print = () => printInvoice(settings, docData({ ...j, customer: cust?.name, address: cust?.address, parts, labor,
+  const print = (pdf) => printInvoice(settings, docData({ ...j, customer: cust?.name, address: cust?.address, parts, labor,
     machine: mach && machineLine(mach) }),
-  { onNotes: (n) => call('doc_notes', { kind: 'job', id: j.id, notes: n }).then(() => setJ((o) => ({ ...o, notes: n }))) }).catch((e) => say(e, true));
+  { pdf: pdf === true, onNotes: (n) => call('doc_notes', { kind: 'job', id: j.id, notes: n }).then(() => setJ((o) => ({ ...o, notes: n }))) }).catch((e) => say(e, true));
   // أجور العمل ربح صافٍ
   const profit = lt + parts.reduce((a, x) => a + x.qty * (x.price - (x.cost || 0)), 0) - (+j.discount || 0);
 
@@ -217,7 +217,8 @@ function JobEditor({ init, onClose, onSaved }) {
       footer={<>
         <button className="can-edit btn btn-main" onClick={save}>حفظ</button>
         <button className="can-edit btn" onClick={() => save(true)}><Printer size={16} />حفظ وطباعة</button>
-        {j.id && <><button className="btn" onClick={print}><Printer size={16} />طباعة</button>
+        {j.id && <><button className="btn" onClick={() => print()}><Printer size={16} />طباعة</button>
+          <button className="btn" onClick={() => print(true)}><FileDown size={16} />PDF</button>
           <button className="can-edit btn" onClick={() => setRet(true)}><Undo2 size={16} />راجع</button>
           <button className="can-del btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button></>}
         <button className="btn btn-x" onClick={onClose}>إغلاق</button>
@@ -239,8 +240,9 @@ function JobEditor({ init, onClose, onSaved }) {
 
       <div className="flex-1 min-h-0 flex gap-3">
         <section className="w-[34%] shrink-0 flex flex-col min-h-0">
-          <h3 className="font-bold mb-2 flex items-center gap-2">أوصاف العمل<span className="text-muted font-normal text-[12.5px]">انقر على البطاقة أو اسحبها إلى الأجور</span></h3>
-          <Works onAdd={addWork} used={labor.map((l) => (l.work || '').trim())} />
+          <h3 className="font-bold mb-2 flex items-center gap-2 flex-wrap">أوصاف العمل{mach?.type_name && <span className="tag bg-soft text-accent">{mach.type_name}</span>}
+            <span className="text-muted font-normal text-[12.5px]">انقر على البطاقة أو اسحبها إلى الأجور</span></h3>
+          <Works key={mach?.type_id ?? 0} typeId={mach?.type_id} typeName={mach?.type_name} onAdd={addWork} used={labor.map((l) => (l.work || '').trim())} />
         </section>
         <section className="flex-1 min-w-0 flex flex-col gap-3 min-h-0 overflow-auto pl-1">
           <div className="grid grid-cols-2 gap-3">
@@ -299,9 +301,10 @@ function JobEditor({ init, onClose, onSaved }) {
 }
 
 /** بطاقات أوصاف العمل المحفوظة تلقائياً من الأوامر السابقة، دون تكرار */
-function Works({ onAdd, used }) {
+function Works({ onAdd, used, typeId, typeName }) {
   const { say, confirm } = useUI();
-  const [list, reload] = useLoad(() => call('works_list'), []);
+  // لكل نوع آلية أوصاف عمله الخاصة فلا تختلط أعمال الحفارات بأعمال الشفلات مثلاً
+  const [list, reload] = useLoad(() => call('works_list', { typeId: typeId || null }), [typeId]);
   const [q, setQ] = useState('');
   const shown = (list ?? []).filter((w) => !q || w.work.includes(q));
   const del = async (e, w) => {
@@ -316,7 +319,7 @@ function Works({ onAdd, used }) {
         <input className="ctl pr-9" placeholder="ابحث في أوصاف العمل" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="flex-1 min-h-0 overflow-auto grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2 content-start pl-1">
-        {list?.length === 0 && <p className="col-span-full text-center text-muted text-[13px] py-10 leading-6">تُحفظ أوصاف العمل هنا تلقائياً عند حفظ أوامر الصيانة، لتختارها في المرات القادمة.</p>}
+        {list?.length === 0 && <p className="col-span-full text-center text-muted text-[13px] py-10 leading-6">تُحفظ أوصاف عمل {typeName ? `«${typeName}»` : 'هذه الآليات'} هنا تلقائياً عند حفظ أوامر الصيانة، لتختارها في المرات القادمة.</p>}
         {list?.length > 0 && shown.length === 0 && <p className="col-span-full text-center text-muted py-8">لا توجد أوصاف مطابقة</p>}
         {shown.map((w) => {
           const on = used.includes(w.work);

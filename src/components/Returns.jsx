@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Undo2, Printer, Trash2, Search, Wrench, ReceiptText, UserRound, Truck } from 'lucide-react';
+import { Undo2, Printer, Trash2, Search, Wrench, ReceiptText, UserRound, Truck, FileDown } from 'lucide-react';
 import { Modal, Field, Input, Empty, useLoad, useUI } from './ui.jsx';
 import { WarrantyTag } from './Warranty.jsx';
 import { printInvoice } from './Print.jsx';
@@ -101,8 +101,8 @@ export function ReturnEditor({ init, onClose, onSaved }) {
     if (!(await confirm(`حذف الراجع ${r.no}؟`))) return;
     call('invoice_delete', { id: r.id }).then(() => { say('حُذف الراجع'); onSaved(); }).catch((e) => say(e, true));
   };
-  const print = () => printInvoice(settings, retDoc(r, doc, items()),
-    { onNotes: (n) => call('doc_notes', { kind: 'sale', id: r.id, notes: n }).then(() => setR((o) => ({ ...o, notes: n }))) })
+  const print = (pdf) => printInvoice(settings, retDoc(r, doc, items()),
+    { pdf: pdf === true, onNotes: (n) => call('doc_notes', { kind: 'sale', id: r.id, notes: n }).then(() => setR((o) => ({ ...o, notes: n }))) })
     .catch((e) => say(e, true));
 
   return (
@@ -110,7 +110,8 @@ export function ReturnEditor({ init, onClose, onSaved }) {
       footer={<>
         <button className="can-edit btn btn-main" onClick={save}>حفظ</button>
         <button className="can-edit btn" onClick={() => save(true)}><Printer size={16} />حفظ وطباعة</button>
-        {r.id && <><button className="btn" onClick={print}><Printer size={16} />طباعة</button>
+        {r.id && <><button className="btn" onClick={() => print()}><Printer size={16} />طباعة</button>
+          <button className="btn" onClick={() => print(true)}><FileDown size={16} />PDF</button>
           <button className="can-del btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button></>}
         <button className="btn btn-x" onClick={onClose}>إغلاق</button>
       </>}>

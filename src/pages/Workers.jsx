@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, HardHat, Pencil, Trash2, Printer, Wallet, Settings2, ImagePlus, IdCard, Zap } from 'lucide-react';
+import { Plus, HardHat, Pencil, Trash2, Printer, Wallet, Settings2, ImagePlus, IdCard, Zap, FileDown } from 'lucide-react';
 import { Page, Modal, Field, Input, Empty, Tabs, Phones, phonesText, useLoad, useUI } from '../components/ui.jsx';
 import { printDoc, Doc, Grid } from '../components/Print.jsx';
 import { call } from '../lib/api.js';
@@ -178,13 +178,13 @@ function Ledger({ w, onChanged, onEdit, onDelete }) {
   };
   const shown = kind === 'all' ? rows : rows.filter((r) => (kind === 'earn' ? ['earn', 'bonus'] : ['pay', 'advance', 'deduct']).includes(r.kind));
   const sumK = (ks) => rows.filter((r) => ks.includes(r.kind)).reduce((a, r) => a + r.amount, 0);
-  const print = () => printDoc(
+  const print = (pdf) => printDoc(
     <Doc s={settings} title={`كشف حساب العامل ${w.name}`} date={dmy(today())} sign={['العامل', 'المحاسب', 'المدير المفوض']}
       meta={[['المهنة', w.craft], ['المواليد', dmy(w.birth)], ['نوع الأجر', WAGE[w.wage_type]], ['الأجر', money(w.rate)]]}
       totals={[['المستحق', money(sumK(['earn', 'bonus']))], ['المصروف والسلف', money(sumK(['pay', 'advance']))], ['الخصومات', money(sumK(['deduct']))], ['الرصيد', money(w.balance), 1]]}>
       <Grid cols={[['d', 'التاريخ'], ['k', 'الحركة'], ['days', 'الأيام'], ['a', 'المبلغ'], ['notes', 'ملاحظات']]}
         rows={[...rows].reverse().map((r) => ({ ...r, d: dmy(r.date), k: KINDS[r.kind]?.label, a: money(r.amount) }))} />
-    </Doc>,
+    </Doc>, { pdf: pdf === true, name: `كشف حساب ${w.name}` },
   );
 
   return (
@@ -200,7 +200,8 @@ function Ledger({ w, onChanged, onEdit, onDelete }) {
           <div key={k} className="text-left"><div className="lbl !mb-0">{k}</div><div className={`num font-bold text-[18px] head ${k.includes('الرصيد') && v > 0 ? 'text-bad' : ''}`}>{money(v)}</div></div>
         ))}
         <div className="flex gap-1">
-          <button className="btn btn-ghost btn-sm" title="كشف حساب" onClick={print}><Printer size={16} /></button>
+          <button className="btn btn-ghost btn-sm" title="طباعة كشف الحساب (Ctrl+P)" data-print onClick={() => print()}><Printer size={16} /></button>
+          <button className="btn btn-ghost btn-sm" title="كشف الحساب PDF" onClick={() => print(true)}><FileDown size={16} /></button>
           <button className="can-edit btn btn-ghost btn-sm" title="تعديل" onClick={onEdit}><Pencil size={16} /></button>
           <button className="can-del btn btn-ghost btn-sm text-bad" title="حذف" onClick={onDelete}><Trash2 size={16} /></button>
         </div>

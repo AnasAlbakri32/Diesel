@@ -1,6 +1,6 @@
 [package]
 name = "diesel"
-version = "1.8.0"
+version = "1.9.0"
 edition = "2021"
 
 [lib]
@@ -19,6 +19,10 @@ rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 rust_xlsxwriter = "0.79"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
 
 [profile.release]
 codegen-units = 1

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, AlertTriangle, CheckCircle2, Plus, Minus } from 'lucide-react';
 import { call } from '../lib/api.js';
@@ -72,21 +72,58 @@ export function SearchBox({ value, onChange, placeholder = 'بحث…' }) {
   );
 }
 
-export function Modal({ title, onClose, children, footer, wide, xl }) {
+// النوافذ المفتوحة فوق بعضها: اختصارات لوحة المفاتيح تعمل على العليا فقط
+const stack = [];
+export const modalOpen = () => stack.length > 0;
+const clickBtn = (root, test) => {
+  const list = [...(root?.querySelectorAll('button') ?? [])].filter((b) => !b.disabled && b.offsetParent !== null);
+  const b = list.find(test);
+  if (b) { b.click(); return true; }
+  return false;
+};
+const label = (b) => b.textContent.trim();
+
+/**
+ * نافذة: Esc يغلقها، Enter ينفّذ زر الحفظ الرئيسي، Ctrl+P ينفّذ زر الطباعة.
+ * يمكن تمرير onSave وonPrint لتحديد الإجراء صراحةً.
+ */
+export function Modal({ title, onClose, children, footer, wide, xl, onSave, onPrint }) {
+  const foot = useRef(null);
+  const me = useRef({});
+  const cb = useRef({});
+  cb.current = { onClose, onSave, onPrint };
   useEffect(() => {
-    const k = (e) => e.key === 'Escape' && onClose();
+    const id = me.current;
+    stack.push(id);
+    const k = (e) => {
+      if (stack[stack.length - 1] !== id) return;
+      const t = e.target;
+      if (e.key === 'Escape') { e.preventDefault(); cb.current.onClose(); return; }
+      if (e.ctrlKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        if (cb.current.onPrint) return cb.current.onPrint();
+        clickBtn(foot.current, (b) => label(b) === 'طباعة') || clickBtn(foot.current, (b) => label(b).includes('طباعة'));
+        return;
+      }
+      if (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.defaultPrevented
+        && !(t instanceof HTMLTextAreaElement) && !(t instanceof HTMLButtonElement) && !(t instanceof HTMLSelectElement) && !t?.closest?.('[data-no-enter]')) {
+        e.preventDefault();
+        if (cb.current.onSave) return cb.current.onSave();
+        clickBtn(foot.current, (b) => b.classList.contains('btn-main'));
+      }
+    };
     addEventListener('keydown', k);
-    return () => removeEventListener('keydown', k);
-  }, [onClose]);
+    return () => { removeEventListener('keydown', k); const i = stack.indexOf(id); if (i >= 0) stack.splice(i, 1); };
+  }, []);
   return createPortal(
     <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`box !bg-bg pop flex flex-col max-h-full w-full ${xl ? 'max-w-[1400px] h-full' : wide ? 'max-w-5xl' : 'max-w-xl'}`}>
         <div className="flex items-center justify-between px-5 py-3 border-b border-line">
           <h2 className="text-[17px] font-bold">{title}</h2>
-          <button className="btn btn-ghost btn-sm !px-2" onClick={onClose} aria-label="إغلاق"><X size={18} /></button>
+          <button className="btn btn-ghost btn-sm !px-2" onClick={onClose} aria-label="إغلاق" title="إغلاق (Esc)"><X size={18} /></button>
         </div>
         <div className={`overflow-auto p-5 ${xl ? 'flex-1 min-h-0 flex flex-col' : ''}`}>{children}</div>
-        {footer && <div className="flex items-center justify-start gap-2 px-5 py-3 border-t border-line">{footer}</div>}
+        {footer && <div ref={foot} className="flex items-center justify-start gap-2 px-5 py-3 border-t border-line">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -142,6 +179,7 @@ export function UIProvider({ children }) {
     setTimeout(() => setToast((t) => (t && Date.now() - t.k >= 3200 ? null : t)), 3300);
   }, []);
   const confirm = useCallback((text) => new Promise((res) => setAsk({ text, res })), []);
+  useEffect(() => { window.__say = say; }, [say]);
   const close = (v) => { ask.res(v); setAsk(null); };
   return (
     <Ctx.Provider value={{ say, confirm }}>
