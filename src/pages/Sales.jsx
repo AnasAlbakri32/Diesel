@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Plus, ReceiptText, Printer, Trash2, ArrowLeftRight } from 'lucide-react';
-import { Page, SearchBox, Modal, Field, Input, Select, Empty, Tabs, useLoad, useUI } from '../components/ui.jsx';
+import { Plus, ReceiptText, Printer, Trash2, ArrowLeftRight, UserRound, Truck } from 'lucide-react';
+import { Page, SearchBox, Modal, Field, Input, Empty, Tabs, useLoad, useUI } from '../components/ui.jsx';
 import Items from '../components/Items.jsx';
+import Catalog from '../components/Catalog.jsx';
+import { PickCustomer, PickMachine } from './Jobs.jsx';
 import { printInvoice } from '../components/Print.jsx';
 import { call } from '../lib/api.js';
 import { money, dmy, today } from '../lib/fmt.js';
@@ -55,6 +57,8 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
   const [machines] = useLoad(() => call('machines_list', { f: {} }), []);
   const [v, setV] = useState(null);
   const [items, setItems] = useState([]);
+  const [step, setStep] = useState(init.id || init.from ? 'form' : 'customer');
+  const [over, setOver] = useState(false);
 
   useLoad(async () => {
     if (init.from) {
@@ -67,12 +71,33 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
   }, [init.id]);
   if (!v || !machines) return null;
 
+  const isSale = v.kind === 'sale';
+  // نفس أسلوب أمر الصيانة: اختيار الزبون ثم آليته ثم تجهيز الفاتورة
+  if (step !== 'form') {
+    const cust0 = customers.find((c) => c.id === +v.customer_id) ?? { id: null, name: 'زبون نقدي' };
+    return (
+      <Modal title={`${KIND[v.kind]} جديد — ${step === 'customer' ? 'اختر الزبون أو المالك' : 'اختر الآلية'}`} onClose={onClose} wide>
+        {step === 'customer'
+          ? <PickCustomer cash onPick={(c) => { setV({ ...v, customer_id: c.id, machine_id: null }); setStep(c.id ? 'machine' : 'form'); }} />
+          : <PickMachine customer={cust0} optional onBack={() => setStep('customer')} onPick={(m) => { setV({ ...v, machine_id: m.id }); setStep('form'); }} />}
+      </Modal>
+    );
+  }
+
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const sum = items.reduce((s, x) => s + x.qty * x.price, 0);
   const total = sum - (+v.discount || 0);
   const mach = machines.find((m) => m.id === +v.machine_id);
   const cust = customers.find((c) => c.id === +v.customer_id);
-  const isSale = v.kind === 'sale';
+  const add = (p) => {
+    const i = items.findIndex((x) => x.part_id === p.id);
+    setItems(i >= 0 ? items.map((x, j) => (j === i ? { ...x, qty: +x.qty + 1 } : x))
+      : [...items, { part_id: p.id, code: p.code, name: p.name, origin: p.brand, unit: p.unit, qty: 1, price: p.price, cost: p.cost }]);
+  };
+  const drop = (e) => {
+    e.preventDefault(); setOver(false);
+    try { add(JSON.parse(e.dataTransfer.getData('text/part'))); } catch {}
+  };
 
   const save = () => {
     if (!items.some((x) => x.name?.trim())) return say('أضف مادة واحدة على الأقل', true);
@@ -91,7 +116,7 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
   const profit = items.reduce((a, x) => a + x.qty * (x.price - (x.cost || 0)), 0) - (+v.discount || 0);
 
   return (
-    <Modal title={v.id ? `${KIND[v.kind]} ${v.no}` : `${KIND[v.kind]} جديد`} onClose={onClose} wide
+    <Modal title={v.id ? `${KIND[v.kind]} ${v.no}` : `${KIND[v.kind]} جديد`} onClose={onClose} xl
       footer={<>
         <button className="btn btn-main" onClick={save}>حفظ</button>
         <button className="btn" onClick={onClose}>إغلاق</button>
@@ -101,30 +126,40 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert }) {
           <button className="btn btn-ghost text-bad" onClick={del}><Trash2 size={16} />حذف</button>
         </>}
       </>}>
-      <div className="flex flex-col gap-5">
-        <div className="grid grid-cols-4 gap-4">
-          <Field label="الزبون / المالك"><Select items={customers} empty="زبون نقدي" value={v.customer_id} onChange={set('customer_id')} /></Field>
-          <Field label="الآلية (اختياري)" className="col-span-2">
-            <select className="ctl" value={v.machine_id ?? ''} onChange={set('machine_id')}>
-              <option value="">— بدون —</option>
-              {machines.filter((m) => !+v.customer_id || m.customer_id === +v.customer_id).map((m) => <option key={m.id} value={m.id}>{[m.code, m.name, m.type_name && `(${m.type_name})`].filter(Boolean).join(' ')}</option>)}
-            </select>
-          </Field>
-          <Field label="تاريخ الفاتورة"><Input type="date" value={v.date} onChange={set('date')} /></Field>
-        </div>
-        <Items items={items} onChange={setItems} typeId={mach?.type_id} free />
-        <div className="flex items-end gap-4 justify-between box !shadow-none p-4">
-          <div className="flex gap-4 flex-1">
-            <Field label="الخصم" className="w-36"><Input type="number" value={v.discount} onChange={set('discount')} /></Field>
-            {isSale && <Field label="المبلغ المدفوع" className="w-40"><Input type="number" value={v.paid} onChange={set('paid')} /></Field>}
-            <Field label="ملاحظات" className="flex-1"><Input value={v.notes} onChange={set('notes')} /></Field>
+      <div className="box !shadow-none p-3 flex items-center gap-6 mb-4 shrink-0">
+        <div className="flex items-center gap-3"><UserRound size={20} className="text-accent" />
+          <div><div className="lbl !mb-0">الزبون / المالك</div><div className="font-semibold">{cust?.name || 'زبون نقدي'}</div></div></div>
+        <div className="flex items-center gap-3"><Truck size={20} className="text-accent" />
+          <div><div className="lbl !mb-0">الآلية</div><div className="font-semibold">{mach ? <>{mach.name} <span className="text-muted font-normal text-[13px]">{mach.type_name}{mach.code && ` · رقم ${mach.code}`}</span></> : '—'}</div></div></div>
+        {!v.id && <button className="btn btn-sm" onClick={() => setStep('customer')}>تغيير</button>}
+        <Field label="تاريخ الفاتورة" className="w-44 mr-auto"><Input type="date" value={v.date} onChange={set('date')} /></Field>
+      </div>
+
+      <div className="flex-1 min-h-0 flex gap-5">
+        <section className="w-[44%] shrink-0 flex flex-col min-h-0">
+          <h3 className="font-bold mb-2 flex items-center gap-2">المواد<span className="text-muted font-normal text-[12.5px]">انقر على البطاقة أو اسحبها إلى الفاتورة</span></h3>
+          <Catalog onAdd={add} typeId={mach?.type_id} />
+        </section>
+        <section className={`flex-1 min-w-0 flex flex-col gap-3 min-h-0 rounded-box transition ${over ? 'ring-2 ring-accent ring-offset-4 ring-offset-bg' : ''}`}
+          onDragOver={(e) => { if (e.dataTransfer.types.includes('text/part')) { e.preventDefault(); setOver(true); } }}
+          onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(false)} onDrop={drop}>
+          <div className="flex-1 min-h-0 overflow-auto">
+            <Items items={items} onChange={setItems} typeId={mach?.type_id} free />
+            {over && <div className="mt-3 h-16 rounded-box border-2 border-dashed border-accent grid place-items-center text-accent font-semibold">أفلت المادة هنا لإضافتها</div>}
           </div>
-          <div className="flex gap-8 text-left">
-            <div><div className="lbl !mb-0">صافي الربح</div><div className={`num font-semibold ${profit < 0 ? 'text-bad' : 'text-good'}`}>{money(profit)}</div></div>
-            {isSale && <div><div className="lbl !mb-0">المتبقي</div><div className="num font-semibold">{money(total - (+v.paid || 0))}</div></div>}
-            <div><div className="lbl !mb-0">الإجمالي</div><div className="num font-bold text-[20px] text-accent head">{money(total)}</div></div>
+          <div className="flex items-end gap-4 justify-between box !shadow-none p-4 shrink-0">
+            <div className="flex gap-3 flex-1">
+              <Field label="الخصم" className="w-32"><Input type="number" value={v.discount} onChange={set('discount')} /></Field>
+              {isSale && <Field label="المبلغ المدفوع" className="w-36"><Input type="number" value={v.paid} onChange={set('paid')} /></Field>}
+              <Field label="ملاحظات" className="flex-1"><Input value={v.notes} onChange={set('notes')} /></Field>
+            </div>
+            <div className="flex gap-6 text-left">
+              <div><div className="lbl !mb-0">صافي الربح</div><div className={`num font-semibold ${profit < 0 ? 'text-bad' : 'text-good'}`}>{money(profit)}</div></div>
+              {isSale && <div><div className="lbl !mb-0">المتبقي</div><div className="num font-semibold">{money(total - (+v.paid || 0))}</div></div>}
+              <div><div className="lbl !mb-0">الإجمالي</div><div className="num font-bold text-[20px] text-accent head">{money(total)}</div></div>
+            </div>
           </div>
-        </div>
+        </section>
       </div>
     </Modal>
   );

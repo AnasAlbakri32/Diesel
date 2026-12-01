@@ -53,6 +53,9 @@ CREATE TABLE IF NOT EXISTS invoices(
 CREATE TABLE IF NOT EXISTS invoice_items(
   id INTEGER PRIMARY KEY, invoice_id INTEGER REFERENCES invoices(id) ON DELETE CASCADE,
   part_id INTEGER REFERENCES parts(id) ON DELETE SET NULL, code TEXT, name TEXT, qty REAL, price REAL);
+CREATE TABLE IF NOT EXISTS workshops(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, address TEXT, manager TEXT, tax_no TEXT,
+  logo TEXT, tax_id_front TEXT, tax_id_back TEXT, print_note TEXT, design_id TEXT);
 CREATE TABLE IF NOT EXISTS workers(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT, craft TEXT,
   wage_type TEXT DEFAULT 'daily', rate REAL DEFAULT 0, active INTEGER DEFAULT 1, notes TEXT);
@@ -71,9 +74,19 @@ pub fn open(path: &std::path::Path) -> R<Connection> {
     c.execute_batch(SCHEMA).map_err(e)?;
     // أعمدة أُضيفت بعد الإصدار الأول
     for (t, col, ty) in [("invoice_items", "origin", "TEXT"), ("invoice_items", "unit", "TEXT"), ("jobs", "customer_id", "INTEGER"),
-        ("invoice_items", "cost", "REAL"), ("job_parts", "cost", "REAL"), ("machines", "image", "TEXT")] {
+        ("invoice_items", "cost", "REAL"), ("job_parts", "cost", "REAL"), ("machines", "image", "TEXT"), ("parts", "image", "TEXT"),
+        ("jobs", "workshop_id", "INTEGER DEFAULT 1"), ("invoices", "workshop_id", "INTEGER DEFAULT 1"), ("workers", "workshop_id", "INTEGER DEFAULT 1")] {
         let has = c.prepare(&format!("SELECT 1 FROM pragma_table_info('{t}') WHERE name='{col}'")).and_then(|mut s| s.exists([])).map_err(e)?;
         if !has { c.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {col} {ty}")).map_err(e)?; }
+    }
+    // أول ورشة تُنشأ من بيانات الشركة المحفوظة سابقاً في الإعدادات
+    if scalar(&c, "SELECT COUNT(*) FROM workshops", [])? == 0.0 {
+        c.execute_batch("INSERT INTO workshops(id,name,phone,address,manager,tax_no,logo,tax_id_front,tax_id_back,print_note,design_id)
+            SELECT 1, COALESCE((SELECT value FROM settings WHERE key='company'),'ورشة الديزل'),
+            (SELECT value FROM settings WHERE key='phone'), (SELECT value FROM settings WHERE key='address'), (SELECT value FROM settings WHERE key='manager'),
+            (SELECT value FROM settings WHERE key='tax_no'), (SELECT value FROM settings WHERE key='logo'), (SELECT value FROM settings WHERE key='tax_id_front'),
+            (SELECT value FROM settings WHERE key='tax_id_back'), (SELECT value FROM settings WHERE key='print_note'), (SELECT value FROM settings WHERE key='design_active');
+            CREATE INDEX IF NOT EXISTS ix_jobs_ws ON jobs(workshop_id); CREATE INDEX IF NOT EXISTS ix_inv_ws ON invoices(workshop_id);").map_err(e)?;
     }
     Ok(c)
 }

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Search, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { X, Search, AlertTriangle, CheckCircle2, Plus, Minus } from 'lucide-react';
 import { call } from '../lib/api.js';
 
 let shown = false;
@@ -37,6 +37,28 @@ export function Select({ items = [], empty, ...p }) {
   );
 }
 
+/** عدة أرقام هواتف تُحفظ في حقل واحد، رقم في كل سطر */
+export const phonesOf = (v) => (v || '').split(/\n|،|,/).map((x) => x.trim()).filter(Boolean);
+export const phonesText = (v, sep = ' - ') => phonesOf(v).join(sep);
+
+export function Phones({ value, onChange }) {
+  const list = phonesOf(value);
+  const rows = list.length ? list : [''];
+  const set = (i, v) => onChange(rows.map((x, j) => (j === i ? v : x)).join('\n'));
+  return (
+    <div className="flex flex-col gap-1.5">
+      {rows.map((p, i) => (
+        <div key={i} className="flex gap-1.5">
+          <input className="ctl num" dir="ltr" style={{ textAlign: 'right' }} value={p} onChange={(e) => set(i, e.target.value)} placeholder="07xx xxx xxxx" />
+          {i === rows.length - 1
+            ? <button type="button" className="btn btn-sm !h-[38px] !px-2.5" title="إضافة رقم" onClick={() => onChange([...rows, ''].join('\n'))}><Plus size={15} /></button>
+            : <button type="button" className="btn btn-sm btn-ghost !h-[38px] !px-2.5 text-bad" title="حذف الرقم" onClick={() => onChange(rows.filter((_, j) => j !== i).join('\n'))}><Minus size={15} /></button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function SearchBox({ value, onChange, placeholder = 'بحث…' }) {
   return (
     <div className="relative w-72">
@@ -46,7 +68,7 @@ export function SearchBox({ value, onChange, placeholder = 'بحث…' }) {
   );
 }
 
-export function Modal({ title, onClose, children, footer, wide }) {
+export function Modal({ title, onClose, children, footer, wide, xl }) {
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose();
     addEventListener('keydown', k);
@@ -54,12 +76,12 @@ export function Modal({ title, onClose, children, footer, wide }) {
   }, [onClose]);
   return createPortal(
     <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`box !bg-bg pop flex flex-col max-h-full w-full ${wide ? 'max-w-5xl' : 'max-w-xl'}`}>
+      <div className={`box !bg-bg pop flex flex-col max-h-full w-full ${xl ? 'max-w-[1400px] h-full' : wide ? 'max-w-5xl' : 'max-w-xl'}`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-line">
           <h2 className="text-[17px] font-bold">{title}</h2>
           <button className="btn btn-ghost btn-sm !px-2" onClick={onClose} aria-label="إغلاق"><X size={18} /></button>
         </div>
-        <div className="overflow-auto p-6">{children}</div>
+        <div className={`overflow-auto p-6 ${xl ? 'flex-1 min-h-0 flex flex-col' : ''}`}>{children}</div>
         {footer && <div className="flex justify-start gap-2 px-6 py-4 border-t border-line">{footer}</div>}
       </div>
     </div>,

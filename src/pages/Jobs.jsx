@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, Wrench, Printer, Trash2, UserRound, Truck, ChevronRight, Phone } from 'lucide-react';
-import { Page, SearchBox, Modal, Field, Input, Area, Empty, useLoad, useUI } from '../components/ui.jsx';
+import { Page, SearchBox, Modal, Field, Input, Area, Empty, Phones, phonesOf, phonesText, useLoad, useUI } from '../components/ui.jsx';
 import Items from '../components/Items.jsx';
 import { MachineForm, MachineThumb } from './Machines.jsx';
 import { printInvoice } from '../components/Print.jsx';
@@ -46,7 +46,7 @@ export default function Jobs({ arg }) {
 
 /* ---------- اختيار الزبون ثم الآلية ---------- */
 
-function PickCustomer({ onPick }) {
+export function PickCustomer({ onPick, cash }) {
   const { customers, refresh } = useData();
   const { say } = useUI();
   const [q, setQ] = useState('');
@@ -62,14 +62,20 @@ function PickCustomer({ onPick }) {
         <SearchBox value={q} onChange={setQ} placeholder="ابحث بالاسم أو الهاتف" />
         <button className="btn mr-auto" onClick={() => setAdd({})}><Plus size={16} />زبون جديد</button>
       </div>
-      {shown.length === 0 && <Empty icon={UserRound} text="لا يوجد زبائن مطابقون" />}
+      {shown.length === 0 && !cash && <Empty icon={UserRound} text="لا يوجد زبائن مطابقون" />}
       <div className="grid grid-cols-3 gap-3">
+        {cash && !q && (
+          <button onClick={() => onPick({ id: null, name: 'زبون نقدي' })} className="box !shadow-none p-4 text-right flex items-start gap-3 border-dashed transition hover:!border-accent hover:!bg-soft">
+            <span className="w-10 h-10 shrink-0 rounded-full border border-dashed border-line text-muted grid place-items-center"><UserRound size={18} /></span>
+            <span><span className="block font-semibold">زبون نقدي</span><span className="block text-[12.5px] text-muted">بدون تسجيل اسم</span></span>
+          </button>
+        )}
         {shown.map((c) => (
           <button key={c.id} onClick={() => onPick(c)} className="box !shadow-none p-4 text-right flex items-start gap-3 transition hover:!border-accent hover:!bg-soft">
             <span className="w-10 h-10 shrink-0 rounded-full bg-soft text-accent grid place-items-center font-bold head">{c.name.trim()[0]}</span>
             <span className="min-w-0">
               <span className="block font-semibold truncate">{c.name}</span>
-              <span className="block text-[12.5px] text-muted">{c.machines} آلية{c.phone && <> · <span className="num">{c.phone}</span></>}</span>
+              <span className="block text-[12.5px] text-muted">{c.machines} آلية{c.phone && <> · <span className="num">{phonesOf(c.phone)[0]}</span></>}</span>
             </span>
           </button>
         ))}
@@ -79,7 +85,7 @@ function PickCustomer({ onPick }) {
           footer={<><button className="btn btn-main" onClick={save}>حفظ ومتابعة</button><button className="btn" onClick={() => setAdd(null)}>إلغاء</button></>}>
           <div className="grid grid-cols-2 gap-4">
             <Field label="الاسم *" className="col-span-2"><Input autoFocus value={add.name} onChange={(e) => setAdd({ ...add, name: e.target.value })} /></Field>
-            <Field label="الهاتف"><Input value={add.phone} onChange={(e) => setAdd({ ...add, phone: e.target.value })} /></Field>
+            <Field label="أرقام الهاتف"><Phones value={add.phone} onChange={(phone) => setAdd({ ...add, phone })} /></Field>
             <Field label="العنوان"><Input value={add.address} onChange={(e) => setAdd({ ...add, address: e.target.value })} /></Field>
           </div>
         </Modal>
@@ -88,7 +94,7 @@ function PickCustomer({ onPick }) {
   );
 }
 
-function PickMachine({ customer, onPick, onBack }) {
+export function PickMachine({ customer, onPick, onBack, optional }) {
   const [list, reload] = useLoad(() => call('machines_list', { f: { customer_id: customer.id } }), [customer.id]);
   const [add, setAdd] = useState(false);
   if (!list) return null;
@@ -99,8 +105,13 @@ function PickMachine({ customer, onPick, onBack }) {
         <span className="text-muted">آليات <b className="text-ink">{customer.name}</b></span>
         <button className="btn mr-auto" onClick={() => setAdd(true)}><Plus size={16} />إضافة آلية لهذا الزبون</button>
       </div>
-      {list.length === 0 && <Empty icon={Truck} text="لا توجد آليات مسجلة باسم هذا الزبون" />}
+      {list.length === 0 && !optional && <Empty icon={Truck} text="لا توجد آليات مسجلة باسم هذا الزبون" />}
       <div className="grid grid-cols-3 gap-3">
+        {optional && (
+          <button onClick={() => onPick({ id: null, name: '' })} className="box !shadow-none p-3 text-right flex flex-col items-center justify-center gap-2 min-h-44 border-dashed transition hover:!border-accent hover:!bg-soft">
+            <Truck size={26} className="text-muted" /><span className="font-semibold">بدون آلية</span><span className="text-[12.5px] text-muted">فاتورة غير مرتبطة بآلية محددة</span>
+          </button>
+        )}
         {list.map((m) => (
           <button key={m.id} onClick={() => onPick(m)} className="box !shadow-none p-3 text-right flex flex-col gap-2 transition hover:!border-accent hover:!bg-soft">
             <MachineThumb m={m} h="h-28" />
@@ -197,7 +208,7 @@ function JobEditor({ init, onClose, onSaved }) {
             <Truck size={20} className="text-accent" />
             <div><div className="lbl !mb-0">الآلية</div><div className="font-semibold">{mach?.name} <span className="text-muted font-normal text-[13px]">{mach?.type_name}{mach?.code && ` · رقم ${mach.code}`}</span></div></div>
           </div>
-          {cust?.phone && <span className="text-muted text-[13px] flex items-center gap-1.5"><Phone size={14} /><span className="num">{cust.phone}</span></span>}
+          {cust?.phone && <span className="text-muted text-[13px] flex items-center gap-1.5"><Phone size={14} /><span className="num" dir="ltr">{phonesText(cust.phone)}</span></span>}
           {!j.id && <button className="btn btn-sm mr-auto" onClick={() => setMach(null)}>تغيير الآلية</button>}
         </div>
 

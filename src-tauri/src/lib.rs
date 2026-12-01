@@ -4,14 +4,19 @@ mod report;
 use db::{e, num, one, rows, scalar, today, upsert, R};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
-use std::sync::Mutex;
+use std::sync::{atomic::{AtomicI64, Ordering}, Mutex};
 use tauri::{Manager, State};
 
-pub struct Db(Mutex<Connection>, std::path::PathBuf);
+pub struct Db(Mutex<Connection>, std::path::PathBuf, AtomicI64);
 type S<'a> = State<'a, Db>;
 
 fn lock<'a>(s: &'a S) -> std::sync::MutexGuard<'a, Connection> {
     s.0.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// الورشة الحالية
+fn ws(s: &S) -> i64 {
+    s.2.load(Ordering::Relaxed)
 }
 
 fn q(f: &Value, k: &str) -> String {
@@ -116,14 +121,14 @@ fn machine_get(s: S, id: i64) -> R<Value> {
     let c = lock(&s);
     let m = one(&c, &format!("{MACHINE_SELECT} WHERE m.id=?1"), [id])?;
     // السجل التاريخي: كل أوامر الصيانة وفواتير البيع مع تفاصيلها للتدقيق والرقابة
-    let mut jobs = rows(&c, &format!("SELECT j.*, {JOB_PROFIT} profit, c.name customer FROM jobs j
+    let mut jobs = rows(&c, &format!("SELECT j.*, {JOB_PROFIT} profit, c.name customer, (SELECT name FROM workshops WHERE id=j.workshop_id) wsn FROM jobs j
         LEFT JOIN customers c ON c.id=j.customer_id WHERE j.machine_id=?1 ORDER BY j.date_in DESC, j.id DESC"), [id])?;
     for j in jobs.iter_mut() {
         let jid = j["id"].as_i64().unwrap_or(0);
         j["parts"] = json!(rows(&c, "SELECT code,name,qty,price,cost FROM job_parts WHERE job_id=?1 ORDER BY id", [jid])?);
         j["labor"] = json!(rows(&c, "SELECT work,amount FROM job_labor WHERE job_id=?1 ORDER BY id", [jid])?);
     }
-    let mut invoices = rows(&c, &format!("SELECT v.*, {INV_PROFIT} profit, c.name customer FROM invoices v
+    let mut invoices = rows(&c, &format!("SELECT v.*, {INV_PROFIT} profit, c.name customer, (SELECT name FROM workshops WHERE id=v.workshop_id) wsn FROM invoices v
         LEFT JOIN customers c ON c.id=v.customer_id WHERE v.machine_id=?1 ORDER BY v.date DESC, v.id DESC"), [id])?;
     for v in invoices.iter_mut() {
         let vid = v["id"].as_i64().unwrap_or(0);
@@ -166,7 +171,7 @@ fn part_save(s: S, item: Value, fits: Vec<i64>) -> R<i64> {
         Some(i) => one(&tx, "SELECT cost, price FROM parts WHERE id=?1", [i])?,
         None => Value::Null,
     };
-    let pid = upsert(&tx, "parts", &["code", "name", "category_id", "brand", "unit", "cost", "price", "qty", "min_qty", "location", "notes"], &item)?;
+    let pid = upsert(&tx, "parts", &["code", "name", "category_id", "brand", "unit", "cost", "price", "qty", "min_qty", "location", "notes", "image"], &item)?;
     let (cost, price) = (num(&item["cost"]), num(&item["price"]));
     if old.is_null() || num(&old["cost"]) != cost || num(&old["price"]) != price {
         tx.execute("INSERT INTO part_prices(part_id,date,cost,price) VALUES(?1,?2,?3,?4)", params![pid, today(), cost, price]).map_err(e)?;
@@ -216,8 +221,8 @@ fn write_items(c: &Connection, table: &str, fk: &str, owner: i64, items: &[Value
     Ok(sum)
 }
 
-fn next_no(c: &Connection, sql: &str, prefix: &str, kind: &str) -> R<String> {
-    Ok(format!("{prefix}-{:04}", scalar(c, sql, [kind])? as i64 + 1))
+fn next_no<P: rusqlite::ToSql>(c: &Connection, sql: &str, prefix: &str, p: P) -> R<String> {
+    Ok(format!("{prefix}-{:04}", scalar(c, sql, [p])? as i64 + 1))
 }
 
 /* ---------- أوامر الصيانة ---------- */
@@ -230,16 +235,16 @@ const INV_PROFIT: &str = "((SELECT COALESCE(SUM(qty*(price-COALESCE(cost,0))),0)
 fn jobs_list(s: S, f: Value) -> R<Vec<Value>> {
     rows(&lock(&s), &format!("SELECT j.id,j.no,j.date_in,j.date_out,j.status,j.complaint,j.total,j.paid, {JOB_PROFIT} profit, m.name machine, m.code machine_code, mt.name type_name, c.name customer
         FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id)
-        WHERE (?1='' OR j.no LIKE '%'||?1||'%' OR m.name LIKE '%'||?1||'%' OR m.code LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%' OR j.complaint LIKE '%'||?1||'%')
+        WHERE j.workshop_id=?4 AND (?1='' OR j.no LIKE '%'||?1||'%' OR m.name LIKE '%'||?1||'%' OR m.code LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%' OR j.complaint LIKE '%'||?1||'%')
         AND (?2=0 OR c.id=?2) AND (?3=0 OR j.machine_id=?3) ORDER BY j.date_in DESC, j.id DESC LIMIT 1000"),
-        params![q(&f, "q"), id(&f, "customer_id"), id(&f, "machine_id")])
+        params![q(&f, "q"), id(&f, "customer_id"), id(&f, "machine_id"), ws(&s)])
 }
 
 #[tauri::command]
 fn job_get(s: S, id: i64) -> R<Value> {
     let c = lock(&s);
     Ok(json!({
-        "job": one(&c, "SELECT j.*, m.name machine, m.code machine_code, mt.name type_name, c.name customer, c.phone
+        "job": one(&c, "SELECT j.*, m.name machine, m.code machine_code, mt.name type_name, c.name customer, c.phone, c.address
             FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id LEFT JOIN machine_types mt ON mt.id=m.type_id LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) WHERE j.id=?1", [id])?,
         "parts": rows(&c, "SELECT part_id,code,name,qty,price,cost FROM job_parts WHERE job_id=?1 ORDER BY id", [id])?,
         "labor": rows(&c, "SELECT work,amount FROM job_labor WHERE job_id=?1 ORDER BY id", [id])?,
@@ -248,6 +253,7 @@ fn job_get(s: S, id: i64) -> R<Value> {
 
 #[tauri::command]
 fn job_save(s: S, job: Value, parts: Vec<Value>, labor: Vec<Value>) -> R<i64> {
+    let w = ws(&s);
     let mut c = lock(&s);
     let tx = c.transaction().map_err(e)?;
     let mut j = job.clone();
@@ -255,10 +261,12 @@ fn job_save(s: S, job: Value, parts: Vec<Value>, labor: Vec<Value>) -> R<i64> {
         stock(&tx, "job_parts", "job_id", i, 1.0)?;
         tx.execute("DELETE FROM job_parts WHERE job_id=?1", [i]).map_err(e)?;
         tx.execute("DELETE FROM job_labor WHERE job_id=?1", [i]).map_err(e)?;
+        j["workshop_id"] = json!(scalar(&tx, "SELECT workshop_id FROM jobs WHERE id=?1", [i])? as i64);
     } else {
-        j["no"] = json!(next_no(&tx, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM jobs WHERE ?1<>''", "JOB", "x")?);
+        j["workshop_id"] = json!(w);
+        j["no"] = json!(next_no(&tx, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM jobs WHERE workshop_id=?1", "JOB", w)?);
     }
-    let jid = upsert(&tx, "jobs", &["no", "customer_id", "machine_id", "date_in", "date_out", "status", "complaint", "diagnosis", "work_done", "discount", "paid"], &j)?;
+    let jid = upsert(&tx, "jobs", &["no", "workshop_id", "customer_id", "machine_id", "date_in", "date_out", "status", "complaint", "diagnosis", "work_done", "discount", "paid"], &j)?;
     let pt = write_items(&tx, "job_parts", "job_id", jid, &parts)?;
     stock(&tx, "job_parts", "job_id", jid, -1.0)?;
     let mut lt = 0.0;
@@ -294,8 +302,8 @@ fn invoices_list(s: S, f: Value) -> R<Vec<Value>> {
     rows(&lock(&s), &format!("SELECT v.id,v.no,v.kind,v.date,v.total,v.paid, {INV_PROFIT} profit, c.name customer, m.name machine,
         (SELECT COUNT(*) FROM invoice_items WHERE invoice_id=v.id) items
         FROM invoices v LEFT JOIN customers c ON c.id=v.customer_id LEFT JOIN machines m ON m.id=v.machine_id
-        WHERE v.kind=?1 AND (?2='' OR v.no LIKE '%'||?2||'%' OR c.name LIKE '%'||?2||'%' OR m.name LIKE '%'||?2||'%')
-        ORDER BY v.date DESC, v.id DESC LIMIT 1000"), params![q(&f, "kind"), q(&f, "q")])
+        WHERE v.workshop_id=?3 AND v.kind=?1 AND (?2='' OR v.no LIKE '%'||?2||'%' OR c.name LIKE '%'||?2||'%' OR m.name LIKE '%'||?2||'%')
+        ORDER BY v.date DESC, v.id DESC LIMIT 1000"), params![q(&f, "kind"), q(&f, "q"), ws(&s)])
 }
 
 #[tauri::command]
@@ -310,6 +318,7 @@ fn invoice_get(s: S, id: i64) -> R<Value> {
 
 #[tauri::command]
 fn invoice_save(s: S, inv: Value, items: Vec<Value>) -> R<i64> {
+    let w = ws(&s);
     let mut c = lock(&s);
     let tx = c.transaction().map_err(e)?;
     let mut v = inv.clone();
@@ -318,13 +327,15 @@ fn invoice_save(s: S, inv: Value, items: Vec<Value>) -> R<i64> {
     match v["id"].as_i64() {
         Some(i) => {
             tx.execute("DELETE FROM invoice_items WHERE invoice_id=?1", [i]).map_err(e)?;
+            v["workshop_id"] = json!(scalar(&tx, "SELECT workshop_id FROM invoices WHERE id=?1", [i])? as i64);
         }
         None => {
             let p = if kind == "sale" { "INV" } else { "QUO" };
-            v["no"] = json!(next_no(&tx, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM invoices WHERE kind=?1", p, kind)?);
+            v["workshop_id"] = json!(w);
+            v["no"] = json!(next_no(&tx, &format!("SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM invoices WHERE kind='{kind}' AND workshop_id=?1"), p, w)?);
         }
     }
-    let vid = upsert(&tx, "invoices", &["no", "kind", "date", "customer_id", "machine_id", "discount", "paid", "notes"], &v)?;
+    let vid = upsert(&tx, "invoices", &["no", "workshop_id", "kind", "date", "customer_id", "machine_id", "discount", "paid", "notes"], &v)?;
     // البيع بنظام التجهيز: الفواتير لا تحرّك المخزون
     let mut t = 0.0;
     for it in &items {
@@ -345,7 +356,7 @@ fn invoice_delete(s: S, id: i64) -> R<()> {
     c.execute("DELETE FROM invoices WHERE id=?1", [id]).map(|_| ()).map_err(e)
 }
 
-/* ---------- العمال وأجورهم ---------- */
+/* ---------- العمال وأجورهم (لكل ورشة عمالها) ---------- */
 // الاستحقاق والمكافأة تزيد ذمة العامل، والصرف والسلفة والخصم تنقصها
 const BAL: &str = "(SELECT COALESCE(SUM(CASE WHEN kind IN ('earn','bonus') THEN amount ELSE -amount END),0) FROM worker_entries WHERE worker_id=w.id)";
 
@@ -354,12 +365,15 @@ fn workers_list(s: S) -> R<Vec<Value>> {
     rows(&lock(&s), &format!("SELECT w.*, {BAL} balance,
         (SELECT COALESCE(SUM(amount),0) FROM worker_entries WHERE worker_id=w.id AND kind IN ('earn','bonus') AND substr(date,1,7)=strftime('%Y-%m','now','localtime')) month_earn,
         (SELECT MAX(date) FROM worker_entries WHERE worker_id=w.id) last
-        FROM workers w ORDER BY w.active DESC, w.name"), [])
+        FROM workers w WHERE w.workshop_id=?1 ORDER BY w.active DESC, w.name"), [ws(&s)])
 }
 
 #[tauri::command]
 fn worker_save(s: S, item: Value) -> R<i64> {
-    upsert(&lock(&s), "workers", &["name", "phone", "craft", "wage_type", "rate", "active", "notes"], &item)
+    let mut w = item.clone();
+    if w["id"].is_null() { w["workshop_id"] = json!(ws(&s)); }
+    let fields: &[&str] = if w["id"].is_null() { &["name", "phone", "craft", "wage_type", "rate", "active", "notes", "workshop_id"] } else { &["name", "phone", "craft", "wage_type", "rate", "active", "notes"] };
+    upsert(&lock(&s), "workers", fields, &w)
 }
 
 #[tauri::command]
@@ -382,10 +396,46 @@ fn entry_delete(s: S, id: i64) -> R<()> {
     lock(&s).execute("DELETE FROM worker_entries WHERE id=?1", [id]).map(|_| ()).map_err(e)
 }
 
+/* ---------- الورش ---------- */
+
+const WS_FIELDS: &[&str] = &["name", "phone", "address", "manager", "tax_no", "logo", "tax_id_front", "tax_id_back", "print_note", "design_id"];
+
+#[tauri::command]
+fn workshops_list(s: S) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT w.*, (SELECT COUNT(*) FROM jobs WHERE workshop_id=w.id) jobs, (SELECT COUNT(*) FROM invoices WHERE workshop_id=w.id) invoices,
+        (SELECT COUNT(*) FROM workers WHERE workshop_id=w.id) workers FROM workshops w ORDER BY w.id", [])
+}
+
+#[tauri::command]
+fn workshop_save(s: S, item: Value) -> R<i64> {
+    upsert(&lock(&s), "workshops", WS_FIELDS, &item)
+}
+
+#[tauri::command]
+fn workshop_delete(s: S, id: i64) -> R<()> {
+    let c = lock(&s);
+    if scalar(&c, "SELECT COUNT(*) FROM workshops", [])? < 2.0 { return Err("يجب أن تبقى ورشة واحدة على الأقل".into()); }
+    if scalar(&c, "SELECT (SELECT COUNT(*) FROM jobs WHERE workshop_id=?1)+(SELECT COUNT(*) FROM invoices WHERE workshop_id=?1)", [id])? > 0.0 {
+        return Err("لا يمكن حذف ورشة لديها أوامر صيانة أو فواتير".into());
+    }
+    c.execute("DELETE FROM workers WHERE workshop_id=?1", [id]).map_err(e)?;
+    c.execute("DELETE FROM workshops WHERE id=?1", [id]).map(|_| ()).map_err(e)
+}
+
+/// تحديد الورشة التي يعمل عليها البرنامج الآن
+#[tauri::command]
+fn workshop_use(s: S, id: i64) -> R<i64> {
+    let ok = scalar(&lock(&s), "SELECT COUNT(*) FROM workshops WHERE id=?1", [id])? > 0.0;
+    let id = if ok { id } else { scalar(&lock(&s), "SELECT MIN(id) FROM workshops", [])? as i64 };
+    s.2.store(id, Ordering::Relaxed);
+    Ok(id)
+}
+
 /* ---------- اللوحة الرئيسية ---------- */
 
 #[tauri::command]
 fn dashboard(s: S) -> R<Value> {
+    let w = ws(&s);
     let c = lock(&s);
     let m = "strftime('%Y-%m','now','localtime')";
     Ok(json!({
@@ -393,24 +443,25 @@ fn dashboard(s: S) -> R<Value> {
         "parts": scalar(&c, "SELECT COUNT(*) FROM parts", [])?,
         "stock_value": scalar(&c, "SELECT SUM(qty*cost) FROM parts WHERE qty>0", [])?,
         "low": scalar(&c, "SELECT COUNT(*) FROM parts WHERE qty<=min_qty", [])?,
-        "month_count": scalar(&c, &format!("SELECT COUNT(*) FROM jobs WHERE substr(date_in,1,7)={m}"), [])?,
-        "month_sales": scalar(&c, &format!("SELECT SUM(total) FROM invoices WHERE kind='sale' AND substr(date,1,7)={m}"), [])?,
-        "month_jobs": scalar(&c, &format!("SELECT SUM(total) FROM jobs WHERE substr(date_in,1,7)={m}"), [])?,
-        "month_labor": scalar(&c, &format!("SELECT SUM(labor_total) FROM jobs WHERE substr(date_in,1,7)={m}"), [])?,
-        "month_profit": scalar(&c, &format!("SELECT (SELECT COALESCE(SUM({JOB_PROFIT}),0) FROM jobs j WHERE substr(j.date_in,1,7)={m})
-            + (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.kind='sale' AND substr(v.date,1,7)={m})"), [])?,
-        "month_wages": scalar(&c, &format!("SELECT SUM(amount) FROM worker_entries WHERE kind IN ('earn','bonus') AND substr(date,1,7)={m}"), [])?,
+        "month_count": scalar(&c, &format!("SELECT COUNT(*) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)={m}"), [w])?,
+        "month_sales": scalar(&c, &format!("SELECT SUM(total) FROM invoices WHERE workshop_id=?1 AND kind='sale' AND substr(date,1,7)={m}"), [w])?,
+        "month_jobs": scalar(&c, &format!("SELECT SUM(total) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)={m}"), [w])?,
+        "month_labor": scalar(&c, &format!("SELECT SUM(labor_total) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)={m}"), [w])?,
+        "month_profit": scalar(&c, &format!("SELECT (SELECT COALESCE(SUM({JOB_PROFIT}),0) FROM jobs j WHERE j.workshop_id=?1 AND substr(j.date_in,1,7)={m})
+            + (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.workshop_id=?1 AND v.kind='sale' AND substr(v.date,1,7)={m})"), [w])?,
+        "month_wages": scalar(&c, &format!("SELECT SUM(e.amount) FROM worker_entries e JOIN workers w ON w.id=e.worker_id
+            WHERE w.workshop_id=?1 AND e.kind IN ('earn','bonus') AND substr(e.date,1,7)={m}"), [w])?,
         "due": rows(&c, "SELECT m.id,m.code,m.name,m.next_service, mt.name type_name FROM machines m LEFT JOIN machine_types mt ON mt.id=m.type_id
             WHERE m.next_service IS NOT NULL AND m.next_service <= date('now','localtime','+7 days') ORDER BY m.next_service LIMIT 8", [])?,
         "recent": rows(&c, "SELECT j.id,j.no,j.date_in,j.total,m.name machine,c.name customer FROM jobs j LEFT JOIN machines m ON m.id=j.machine_id
-            LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) ORDER BY j.id DESC LIMIT 6", [])?,
+            LEFT JOIN customers c ON c.id=COALESCE(j.customer_id,m.customer_id) WHERE j.workshop_id=?1 ORDER BY j.id DESC LIMIT 6", [w])?,
         "low_list": rows(&c, "SELECT id,code,name,qty,min_qty,unit FROM parts WHERE qty<=min_qty ORDER BY qty-min_qty LIMIT 8", [])?,
         "trend": rows(&c, &format!("WITH RECURSIVE mo(k,i) AS (SELECT strftime('%Y-%m','now','localtime'),0 UNION ALL
             SELECT strftime('%Y-%m',date('now','localtime','start of month','-'||(i+1)||' months')),i+1 FROM mo WHERE i<5)
-            SELECT k month, (SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='sale' AND substr(date,1,7)=k) sales,
-            (SELECT COALESCE(SUM(total),0) FROM jobs WHERE substr(date_in,1,7)=k) jobs,
-            (SELECT COALESCE(SUM({JOB_PROFIT}),0) FROM jobs j WHERE substr(j.date_in,1,7)=k)
-            + (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.kind='sale' AND substr(v.date,1,7)=k) profit FROM mo ORDER BY k"), [])?,
+            SELECT k month, (SELECT COALESCE(SUM(total),0) FROM invoices WHERE workshop_id=?1 AND kind='sale' AND substr(date,1,7)=k) sales,
+            (SELECT COALESCE(SUM(total),0) FROM jobs WHERE workshop_id=?1 AND substr(date_in,1,7)=k) jobs,
+            (SELECT COALESCE(SUM({JOB_PROFIT}),0) FROM jobs j WHERE j.workshop_id=?1 AND substr(j.date_in,1,7)=k)
+            + (SELECT COALESCE(SUM({INV_PROFIT}),0) FROM invoices v WHERE v.workshop_id=?1 AND v.kind='sale' AND substr(v.date,1,7)=k) profit FROM mo ORDER BY k"), [w])?,
     }))
 }
 
@@ -418,13 +469,16 @@ fn dashboard(s: S) -> R<Value> {
 
 #[tauri::command]
 fn report_run(s: S, f: Value) -> R<Value> {
+    let mut f = f;
+    // الورشة الحالية ما لم يُطلب تقرير لكل الورش
+    f["ws"] = json!(if f["all"].as_bool().unwrap_or(false) { 0 } else { ws(&s) });
     report::run(&lock(&s), &f)
 }
 
 #[tauri::command]
 fn export_xlsx(s: S, path: String, data: Value) -> R<()> {
-    let name = one(&lock(&s), "SELECT value FROM settings WHERE key='company'", [])?;
-    report::xlsx(&path, name["value"].as_str().unwrap_or("ورشة الديزل"), &data)
+    let name = one(&lock(&s), "SELECT name FROM workshops WHERE id=?1", [ws(&s)])?;
+    report::xlsx(&path, name["name"].as_str().unwrap_or("ورشة الديزل"), &data)
 }
 
 #[tauri::command]
@@ -467,7 +521,7 @@ pub fn run() {
         .setup(|app| {
             let path = data_dir(app).join("diesel.db");
             let conn = db::open(&path)?;
-            app.manage(Db(Mutex::new(conn), path));
+            app.manage(Db(Mutex::new(conn), path, AtomicI64::new(1)));
             // احتياط: إظهار النافذة إن تأخرت الواجهة لأي سبب
             if let Some(w) = app.get_webview_window("main") {
                 std::thread::spawn(move || {
@@ -482,7 +536,8 @@ pub fn run() {
             customers_list, customer_save, customer_delete, machines_list, machine_get, machine_save, machine_delete,
             parts_list, part_save, part_delete, part_prices, jobs_list, job_get, job_save, job_delete,
             invoices_list, invoice_get, invoice_save, invoice_delete, dashboard,
-            workers_list, worker_save, worker_delete, worker_entries, entry_save, entry_delete, report_run, export_xlsx, backup, restore, db_path
+            workers_list, worker_save, worker_delete, worker_entries, entry_save, entry_delete,
+            workshops_list, workshop_save, workshop_delete, workshop_use, report_run, export_xlsx, backup, restore, db_path
         ])
         .run(tauri::generate_context!())
         .expect("تعذّر تشغيل البرنامج");
@@ -518,9 +573,12 @@ mod tests {
 
         let r = report::run(&c, &json!({"kind":"sales","group":"machine_type","from":"2026-12-01","to":"2026-12-31"})).unwrap();
         assert_eq!(r["groups"][0]["key"], "حفارة");
-        assert_eq!(num(&r["totals"]["amount"]), 45.0);
-        for k in ["jobs", "maint_parts", "labor", "prices", "profit", "wages"] {
-            for g in ["machine", "machine_type", "part", "part_category", "customer", "source", "worker", "none"] {
+        assert_eq!(num(&r["totals"]["revenue"]), 45.0);
+        assert_eq!(num(&r["totals"]["cost"]), 30.0);
+        let pu = report::run(&c, &json!({"kind":"purchases","group":"month"})).unwrap();
+        assert_eq!(pu["groups"][0]["key"], "2026-12");
+        for k in ["sales", "purchases", "jobs", "maint_parts", "labor", "prices", "profit", "wages"] {
+            for g in ["machine", "machine_type", "part", "part_category", "customer", "source", "worker", "month", "workshop", "none"] {
                 report::run(&c, &json!({"kind":k,"group":g})).unwrap();
             }
         }
@@ -530,5 +588,6 @@ mod tests {
         let pr = report::run(&c, &json!({"kind":"profit","group":"source"})).unwrap();
         assert_eq!(num(&pr["totals"]["profit"]), 15.0); // 3 × (15 − 10)
         assert_eq!(next_no(&c, "SELECT COALESCE(MAX(CAST(SUBSTR(no,5) AS INTEGER)),0) FROM invoices WHERE kind=?1", "INV", "sale").unwrap(), "INV-0002");
+        assert_eq!(scalar(&c, "SELECT COUNT(*) FROM workshops", []).unwrap(), 1.0);
     }
 }

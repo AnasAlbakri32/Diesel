@@ -86,16 +86,57 @@ export const PRESETS = {
   },
 };
 
+/* ---------- 25 نموذجاً إضافياً: ترويسات جديدة وأنماط رؤوس أعمدة وألوان مختلفة ---------- */
+const C4 = () => [col('amount', 'المبلغ', 17), col('details', 'التفاصيل', 48), col('qty', 'العدد', 13), col('price', 'السعر', 18)];
+const C5 = () => [col('idx', 'ت', 5), col('amount', 'المبلغ الكلي', 16), col('details', 'التفاصيل', 45), col('qty', 'العدد', 14), col('price', 'سعر المفرد', 16)];
+const C7 = () => [col('idx', 'ت', 5), col('amount', 'المبلغ', 15), col('details', 'اسم المادة', 32), col('origin', 'المنشأ', 13), col('unit', 'الوحدة', 10), col('qty', 'العدد', 9), col('price', 'سعر البيع', 14)];
+const x = (name, note, layout, heads, [primary, secondary, accent], font, columns, artLeft = 'truck', artRight = 'excavator', colColors) =>
+  ({ name, note, layout, heads, colors: { primary, secondary, accent, ink: '#1a1a1a', number: secondary }, font, columns: columns(), header: { artLeft, artRight }, colColors });
+
+Object.assign(PRESETS, {
+  center_navy: x('مركزي كحلي وذهبي', 'اسم في الوسط بخط مزدوج، رؤوس داكنة', 'center', 'solid', ['#1B2A4A', '#B8860B', '#E8D9B0'], 'Cairo', C4, 'truck', 'excavator'),
+  center_wine: x('مركزي عنابي', 'هادئ ورسمي برؤوس مظللة', 'center', 'soft', ['#7B1E3A', '#333333', '#E9C46A'], 'Tajawal', C5, 'engine', 'truck'),
+  split_blue: x('منقسم أزرق', 'كتلة لونية للاسم وعمود للمعلومات', 'split', 'solid', ['#1565C0', '#0D47A1', '#90CAF9'], 'Cairo', C4, 'truck'),
+  split_orange: x('منقسم برتقالي', 'حيوي برؤوس بلونين', 'split', 'alt', ['#E65100', '#263238', '#FFB74D'], 'Cairo', C7, 'loader'),
+  split_green: x('منقسم أخضر', 'رؤوس متدرجة اللون', 'split', 'gradient', ['#2E7D32', '#1B5E20', '#A5D6A7'], 'Readex Pro', C5, 'excavator'),
+  side_gray: x('شريط جانبي رمادي', 'شريط عمودي يحمل الشعار أو الرسم', 'side', 'dark', ['#37474F', '#263238', '#90A4AE'], 'Cairo', C4, 'engine'),
+  side_red: x('شريط جانبي أحمر', 'جريء برؤوس متناوبة', 'side', 'alt', ['#B71C1C', '#212121', '#EF9A9A'], 'Cairo', C7, 'truck'),
+  badge_gold: x('شارة دائرية ذهبية', 'شعار داخل دائرة وخط ذهبي', 'badge', 'outline', ['#1F2937', '#B7791F', '#D69E2E'], 'Tajawal', C5, 'excavator'),
+  badge_blue: x('شارة دائرية زرقاء', 'رؤوس مستديرة', 'badge', 'pill', ['#0277BD', '#01579B', '#4FC3F7'], 'Cairo', C4, 'truck'),
+  ribbon_red: x('شريط معلّق أحمر', 'الاسم على شريط بطرفين مدببين', 'ribbon', 'solid', ['#C62828', '#1A237E', '#FFCDD2'], 'Cairo', C4, 'truck', 'loader'),
+  ribbon_green: x('شريط معلّق أخضر', 'هادئ برؤوس مظللة', 'ribbon', 'soft', ['#00695C', '#004D40', '#80CBC4'], 'Tajawal', C7, 'excavator', 'engine'),
+  boxed_classic: x('خانات منظمة', 'ترويسة بخانات للهاتف والعنوان والإدارة', 'boxed', 'line', ['#222222', '#C62828', '#9E9E9E'], 'Readex Pro', C5, 'engine'),
+  boxed_dark: x('خانات داكنة', 'خانات برأس داكن ولمسة صفراء', 'boxed', 'dark', ['#263238', '#F9A825', '#FFE082'], 'Cairo', C7, 'loader'),
+  minimal_black: x('بسيط أسود', 'خطوط رفيعة بدون ألوان كثيرة، مناسب للطابعات الأحادية', 'minimal', 'line', ['#111111', '#111111', '#D97757'], 'IBM Plex Sans Arabic', C4, 'none'),
+  minimal_brown: x('بسيط بني', 'رسمي هادئ', 'minimal', 'soft', ['#6D4C41', '#3E2723', '#BCAAA4'], 'IBM Plex Sans Arabic', C7, 'none'),
+  wave_blue: x('موجة زرقاء', 'ترويسة ملونة بحافة موجية', 'wave', 'solid', ['#1E88E5', '#0D47A1', '#26C6DA'], 'Cairo', C4, 'truck'),
+  wave_teal: x('موجة فيروزية', 'رؤوس متدرجة', 'wave', 'gradient', ['#00897B', '#004D40', '#4DB6AC'], 'Cairo', C5, 'excavator'),
+  wave_purple: x('موجة بنفسجية', 'رؤوس مستديرة', 'wave', 'pill', ['#5E35B1', '#311B92', '#9575CD'], 'Tajawal', C4, 'loader'),
+  band_green: x('شريط ملوّن أخضر', 'نسخة خضراء من الشريط الملوّن', 'band', 'alt', ['#2E7D32', '#F9A825', '#66BB6A'], 'Cairo', C4, 'excavator'),
+  band_gray: x('شريط ملوّن رمادي', 'رؤوس داكنة بلمسة برتقالية', 'band', 'dark', ['#455A64', '#D84315', '#90A4AE'], 'Cairo', C7, 'truck'),
+  geo_orange: x('هندسي برتقالي', 'كتلة مائلة برتقالية', 'geo', 'altgeo', ['#FB8C00', '#212121', '#E53935'], 'Cairo', C4, 'loader'),
+  frame_green: x('إطار أخضر', 'إطار مستدير بصورتين وأسطر مرقمة', 'frame', 'outline', ['#1B5E20', '#C62828', '#1B5E20'], 'Tajawal', C5, 'truck', 'engine'),
+  pills_dark: x('أعمدة ملوّنة داكنة', 'رؤوس مستديرة بألوان هادئة', 'pills', 'pill', ['#546E7A', '#263238', '#26A69A'], 'Cairo', C4, 'truck', 'none',
+    { amount: '#26A69A', details: '#546E7A', qty: '#78909C', price: '#8D6E63' }),
+  services_wine: x('قائمة خدمات عنابية', 'اسم كبير مع قائمة خدمات', 'services', 'solid', ['#6A1B4D', '#AD1457', '#F8BBD0'], 'Cairo', C5, 'none'),
+  simple_navy: x('مبسّط كحلي', 'حد علوي كحلي وصورتان', 'simple', 'line', ['#0D47A1', '#C62828', '#64B5F6'], 'Tajawal', C7, 'excavator', 'truck'),
+});
+
+// النمط الافتراضي لرؤوس الأعمدة في النماذج الستة الأصلية
+const HEADS = { band: 'alt', geo: 'altgeo', frame: 'outline', pills: 'pill', services: 'solid', simple: 'line' };
+export const layoutOf = (d) => d.layout || PRESETS[d.template]?.layout || d.template;
+export const headsOf = (d) => d.heads || PRESETS[d.template]?.heads || HEADS[layoutOf(d)] || 'solid';
+
 export function newDesign(tpl = 'band') {
   const p = PRESETS[tpl];
   return {
-    id: Date.now().toString(36), name: p.name, template: tpl, font: p.font, paper: 'A4',
+    id: Date.now().toString(36), name: p.name, template: tpl, layout: p.layout || tpl, heads: p.heads || HEADS[tpl], font: p.font, paper: 'A4',
     colors: { ...p.colors }, colColors: { ...(p.colColors || {}) },
     columns: p.columns.map((c) => ({ ...c })),
     header: { name: '', line1: 'لتصليح وتأهيل كافة أنواع الآليات', line2: 'والمعدات الديزل وبيع المواد الاحتياطية',
-      services: tpl === 'services' ? 'تعمير المكائن والكيرات - حدادة - وايرمان\nتورنة - لحيم - صيانة منظومات البريك للآليات' : '', address: '', phones: '', manager: '', logo: true, imgLeft: '', imgRight: '', ...p.header },
+      services: (p.layout || tpl) === 'services' ? 'تعمير المكائن والكيرات - حدادة - وايرمان\nتورنة - لحيم - صيانة منظومات البريك للآليات' : '', address: '', phones: '', manager: '', logo: true, imgLeft: '', imgRight: '', ...p.header },
     meta: { prefix: 'No.', customer: 'حضرة السيد', respected: 'المحترم', address: true, machine: true, title: true },
-    table: { rows: 16, lined: true, numbered: tpl === 'frame' },
+    table: { rows: 16, lined: true, numbered: tpl === 'frame' || p.columns.some((c) => c.key === 'idx') },
     total: { label: 'المجموع', words: true, wordsPrefix: '', wordsSuffix: 'لا غير' },
     footer: { note: 'الغلط والسهو مرجوع للطرفين', sign: 'التوقيع', stamp: '', taxIds: true },
     mark: { kind: 'logo', text: '', opacity: 0.07 },
@@ -106,12 +147,20 @@ export function newDesign(tpl = 'band') {
 const SelCtx = createContext(null);
 function Sel({ k, children, style, block = true }) {
   const ctx = useContext(SelCtx);
+  // في وضع التصميم يمكن سحب رأس العمود وإفلاته فوق عمود آخر لتغيير مكانه
+  const dnd = ctx?.move && k.startsWith('col:') ? {
+    draggable: true,
+    onDragStart: (e) => { e.dataTransfer.setData('text/col', k.slice(4)); e.dataTransfer.effectAllowed = 'move'; },
+    onDragOver: (e) => { if (e.dataTransfer.types.includes('text/col')) { e.preventDefault(); e.currentTarget.style.boxShadow = 'inset 0 0 0 3px #D97757'; } },
+    onDragLeave: (e) => { e.currentTarget.style.boxShadow = ''; },
+    onDrop: (e) => { e.preventDefault(); e.currentTarget.style.boxShadow = ''; ctx.move(e.dataTransfer.getData('text/col'), k.slice(4)); },
+  } : {};
   if (!ctx) return block ? <div style={style}>{children}</div> : <span style={style}>{children}</span>;
   const on = ctx.sel === k;
   const T = block ? 'div' : 'span';
   return (
-    <T data-sel={k} onClick={(e) => { e.stopPropagation(); ctx.onSel(k); }}
-      style={{ ...style, cursor: 'pointer', outline: on ? '2px solid #D97757' : undefined, outlineOffset: 2, borderRadius: style?.borderRadius ?? 2 }}
+    <T data-sel={k} onClick={(e) => { e.stopPropagation(); ctx.onSel(k); }} {...dnd}
+      style={{ ...style, cursor: dnd.draggable ? 'grab' : 'pointer', outline: on ? '2px solid #D97757' : undefined, outlineOffset: 2, borderRadius: style?.borderRadius ?? 2 }}
       className="inv-sel">{children}</T>
   );
 }
@@ -128,9 +177,123 @@ function useH(d, s) {
 const Img = ({ src, art, c, w = 150 }) => (src ? <img src={src} alt="" style={{ width: w, maxHeight: w * 0.65, objectFit: 'contain' }} /> : <Art kind={art} c={c} w={w} />);
 
 function Header({ d, s }) {
-  const h = useH(d, s), { primary: P, secondary: S, accent: A } = d.colors, t = d.template;
+  const h = useH(d, s), { primary: P, secondary: S, accent: A } = d.colors, t = layoutOf(d);
+  const info = [h.address, h.phones && `هاتف: ${h.phones}`, h.manager].filter(Boolean);
   const lines = [h.line1, h.line2].filter(Boolean);
   const logo = h.logo && <img src={h.logo} alt="" style={{ width: 70, height: 70, objectFit: 'contain' }} />;
+
+  if (t === 'center') return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <Img src={h.right} art={h.artR} c={P} w={120} />
+        <div style={{ flex: 1, textAlign: 'center' }}>
+          {logo && <div style={{ display: 'flex', justifyContent: 'center' }}>{logo}</div>}
+          <div style={{ fontSize: 38, fontWeight: 800, color: P, lineHeight: 1.15 }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: i ? '#333' : S }}>{l}</div>)}
+          {h.services && <div style={{ fontSize: 13.5, fontWeight: 600, color: '#444' }}>{h.services.replace(/\n/g, ' — ')}</div>}
+        </div>
+        <Img src={h.left} art={h.artL} c={P} w={120} />
+      </div>
+      <div style={{ borderTop: `3px solid ${P}`, borderBottom: `1px solid ${S}`, height: 3, marginTop: 8 }} />
+      <div style={{ textAlign: 'center', fontWeight: 700, fontSize: 13, marginTop: 5 }}>{info.join('  •  ')}</div>
+    </div>);
+
+  if (t === 'split') return (
+    <div style={{ display: 'flex', border: `2px solid ${P}`, borderRadius: 10, overflow: 'hidden', minHeight: 120 }}>
+      <div style={{ flex: 1.35, background: P, color: '#fff', padding: '14px 18px 14px 40px', clipPath: 'polygon(0 0, 100% 0, 100% 100%, 9% 100%)', display: 'flex', alignItems: 'center', gap: 12 }}>
+        {logo}
+        <div><div style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.1 }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 14, fontWeight: 600, opacity: 0.9 }}>{l}</div>)}</div>
+      </div>
+      <div style={{ flex: 1, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ flex: 1, fontSize: 13, fontWeight: 700, lineHeight: 1.8 }}>
+          {h.phones && <div><span style={{ color: S }}>هاتف: </span><span style={{ direction: 'ltr', display: 'inline-block' }}>{h.phones}</span></div>}
+          {h.address && <div><span style={{ color: S }}>العنوان: </span>{h.address}</div>}
+          {h.manager && <div>{h.manager}</div>}
+        </div>
+        <Img src={h.left} art={h.artL} c={P} w={100} />
+      </div>
+    </div>);
+
+  if (t === 'side') return (
+    <div style={{ display: 'flex', border: '1.5px solid #d6d6d6', borderRadius: 10, overflow: 'hidden' }}>
+      <div style={{ width: 150, background: P, display: 'grid', placeItems: 'center', padding: 10 }}>
+        {h.logo ? <img src={h.logo} alt="" style={{ width: 100, height: 100, objectFit: 'contain', background: '#fff', borderRadius: 10, padding: 6 }} /> : <Img src={h.left} art={h.artL} c="#ffffff" w={120} />}
+      </div>
+      <div style={{ flex: 1, padding: '12px 18px' }}>
+        <div style={{ fontSize: 36, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
+        {lines.map((l, i) => <div key={i} style={{ fontSize: 14.5, fontWeight: 700, color: i ? '#333' : S }}>{l}</div>)}
+        <div style={{ display: 'flex', gap: 18, borderTop: `2px solid ${A}`, marginTop: 8, paddingTop: 5, fontSize: 13, fontWeight: 700 }}>
+          {info.map((x, i) => <span key={i}>{x}</span>)}
+        </div>
+      </div>
+    </div>);
+
+  if (t === 'badge') return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+      <div style={{ width: 118, height: 118, borderRadius: '50%', border: `6px solid ${A}`, outline: `2px solid ${P}`, outlineOffset: 3, display: 'grid', placeItems: 'center', overflow: 'hidden', background: '#fff', flexShrink: 0 }}>
+        {h.logo ? <img src={h.logo} alt="" style={{ width: '78%', height: '78%', objectFit: 'contain' }} /> : <Art kind={h.artL === 'none' ? 'truck' : h.artL} c={P} w={92} />}
+      </div>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: 36, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
+        <div style={{ height: 5, width: '55%', background: A, borderRadius: 4, margin: '6px 0' }} />
+        {lines.map((l, i) => <div key={i} style={{ fontSize: 14.5, fontWeight: 700 }}>{l}</div>)}
+      </div>
+      <div style={{ borderRight: `3px solid ${S}`, paddingRight: 12, fontSize: 13, fontWeight: 700, lineHeight: 1.9, minWidth: 190 }}>
+        {info.map((x, i) => <div key={i}>{x}</div>)}
+      </div>
+    </div>);
+
+  if (t === 'ribbon') return (
+    <div style={{ textAlign: 'center' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <Img src={h.right} art={h.artR} c={S} w={110} />
+        <div style={{ flex: 1 }}>
+          <div style={{ display: 'inline-block', background: P, color: '#fff', fontSize: 32, fontWeight: 800, padding: '4px 64px', clipPath: 'polygon(0 0, 100% 0, 94% 50%, 100% 100%, 0 100%, 6% 50%)' }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, marginTop: 3, color: i ? '#333' : S }}>{l}</div>)}
+        </div>
+        {logo}<Img src={h.left} art={h.artL} c={S} w={110} />
+      </div>
+      <div style={{ background: S, color: '#fff', fontWeight: 700, fontSize: 13, padding: '4px 12px', marginTop: 8, borderRadius: 4 }}>{info.join('  —  ')}</div>
+    </div>);
+
+  if (t === 'boxed') {
+    const cell = { border: '1.5px solid #333', padding: '6px 10px', fontSize: 13, fontWeight: 700 };
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: '1.7fr 1fr 130px', gridTemplateRows: 'auto auto auto' }}>
+        <div style={{ ...cell, gridRow: 'span 3', borderLeft: 0, padding: '10px 14px' }}>
+          <div style={{ fontSize: 34, fontWeight: 800, color: P, lineHeight: 1.1 }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 14, color: i ? '#333' : S }}>{l}</div>)}
+        </div>
+        <div style={{ ...cell, borderBottom: 0 }}><span style={{ color: S }}>هاتف: </span><span style={{ direction: 'ltr', display: 'inline-block' }}>{h.phones}</span></div>
+        <div style={{ ...cell, gridRow: 'span 3', borderRight: 0, display: 'grid', placeItems: 'center', background: `${A}33` }}>{h.logo ? logo : <Img src={h.left} art={h.artL} c={P} w={110} />}</div>
+        <div style={{ ...cell, borderBottom: 0 }}><span style={{ color: S }}>العنوان: </span>{h.address}</div>
+        <div style={cell}>{h.manager || ' '}</div>
+      </div>);
+  }
+
+  if (t === 'minimal') return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 16 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>{logo}
+          <div><div style={{ fontSize: 30, fontWeight: 700, color: P, letterSpacing: 0.3 }}>{h.name}</div>
+            {lines.map((l, i) => <div key={i} style={{ fontSize: 13, color: '#666' }}>{l}</div>)}</div></div>
+        <div style={{ textAlign: 'left', fontSize: 12.5, color: '#555', lineHeight: 1.7 }}>{info.map((x, i) => <div key={i}>{x}</div>)}</div>
+      </div>
+      <div style={{ height: 1, background: P, marginTop: 10 }} /><div style={{ height: 3, width: 70, background: A, marginTop: 3 }} />
+    </div>);
+
+  if (t === 'wave') return (
+    <div style={{ borderRadius: 10, overflow: 'hidden', border: `1.5px solid ${P}` }}>
+      <div style={{ background: `linear-gradient(120deg, ${P}, ${A})`, color: '#fff', padding: '12px 18px 30px', position: 'relative', display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div style={{ flex: 1 }}><div style={{ fontSize: 36, fontWeight: 800, lineHeight: 1.1 }}>{h.name}</div>
+          {lines.map((l, i) => <div key={i} style={{ fontSize: 14.5, fontWeight: 600, opacity: 0.92 }}>{l}</div>)}</div>
+        {logo}<Img src={h.left} art={h.artL} c="#ffffff" w={130} />
+        <svg viewBox="0 0 800 40" preserveAspectRatio="none" style={{ position: 'absolute', bottom: -1, left: 0, width: '100%', height: 26 }}>
+          <path d="M0 22 C 140 0, 260 40, 400 20 S 660 0, 800 18 V40 H0 Z" fill="#fff" /></svg>
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 18px 8px', fontWeight: 700, fontSize: 13, color: S }}>{info.map((x, i) => <span key={i}>{x}</span>)}</div>
+    </div>);
 
   if (t === 'band') return (
     <div style={{ borderRadius: 6, overflow: 'hidden', border: `2px solid ${P}` }}>
@@ -191,8 +354,8 @@ function Header({ d, s }) {
   if (t === 'services') return (
     <div style={{ border: `2px solid #222`, borderRadius: 14, padding: '10px 16px' }}>
       <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-        <div style={{ fontSize: 40, fontWeight: 800, color: P, lineHeight: 1.1, minWidth: 170, textAlign: 'center' }}>{h.name}</div>
-        <div style={{ flex: 1, textAlign: 'center' }}>
+        <div style={{ fontSize: 38, fontWeight: 800, color: P, lineHeight: 1.1, flex: '0 1 42%', textAlign: 'center' }}>{h.name}</div>
+        <div style={{ flex: 1, minWidth: 0, textAlign: 'center' }}>
           {lines.map((l, i) => <div key={i} style={{ fontSize: 14, fontWeight: 700 }}>{l}</div>)}
           {(h.services || '').split('\n').filter(Boolean).map((l, i) => <div key={i} style={{ fontSize: 14.5, fontWeight: 700, color: S }}>{l}</div>)}
         </div>
@@ -220,22 +383,30 @@ function Header({ d, s }) {
 
 /* ---------- رؤوس الأعمدة حسب النموذج ---------- */
 function headStyle(d, c, i) {
-  const { primary: P, secondary: S } = d.colors, t = d.template;
+  const { primary: P, secondary: S } = d.colors;
   const own = d.colColors?.[c.key];
   const base = { padding: '6px 4px', fontWeight: 800, fontSize: 14, textAlign: 'center' };
-  if (t === 'band') return { ...base, background: own || (i % 2 ? P : S), color: '#fff', borderRadius: '6px 6px 0 0' };
-  if (t === 'geo') return { ...base, background: own || (i % 2 ? S : P), color: i % 2 && !own ? '#fff' : '#111', borderRadius: '8px 8px 0 0' };
-  if (t === 'pills') return { ...base, background: own || P, color: '#fff', borderRadius: 10, margin: '0 2px 4px', border: '1.5px solid #0002' };
-  if (t === 'services') return { ...base, background: own || P, color: '#fff' };
-  if (t === 'frame') return { ...base, border: `1.5px solid ${own || (c.key === 'amount' || c.key === 'qty' ? S : '#222')}`, color: own || (c.key === 'amount' || c.key === 'qty' ? S : '#222'), borderRadius: 6, margin: '0 2px 4px' };
-  return { ...base, borderBottom: `2px solid ${own || P}`, color: own || '#222' };
+  const red = c.key === 'amount' || c.key === 'qty';
+  switch (headsOf(d)) {
+    case 'alt': return { ...base, background: own || (i % 2 ? P : S), color: '#fff', borderRadius: '6px 6px 0 0' };
+    case 'altgeo': return { ...base, background: own || (i % 2 ? S : P), color: i % 2 && !own ? '#fff' : '#111', borderRadius: '8px 8px 0 0' };
+    case 'pill': return { ...base, background: own || P, color: '#fff', borderRadius: 10, margin: '0 2px 4px', border: '1.5px solid #0002' };
+    case 'outline': return { ...base, border: `1.5px solid ${own || (red ? S : '#222')}`, color: own || (red ? S : '#222'), borderRadius: 6, margin: '0 2px 4px' };
+    case 'line': return { ...base, borderBottom: `2px solid ${own || P}`, color: own || '#222' };
+    case 'dark': return { ...base, background: own || S, color: '#fff', borderRadius: 4 };
+    case 'soft': return { ...base, background: `${own || P}1f`, color: own || P, border: `1px solid ${own || P}55`, borderRadius: 6 };
+    case 'gradient': return { ...base, background: own || `linear-gradient(180deg, ${P}, ${S})`, color: '#fff', borderRadius: '8px 8px 0 0' };
+    default: return { ...base, background: own || P, color: '#fff' };
+  }
 }
 
 /* ---------- الورقة الكاملة ---------- */
-export function InvoiceSheet({ d, s = {}, doc, sel, onSel, print }) {
+export function InvoiceSheet({ d, s = {}, doc, sel, onSel, onMove, print }) {
   const cols = d.columns.filter((c) => c.on);
   const lineColor = '#c9c4bb';
-  const border = d.template === 'pills' || d.template === 'frame' ? '1.5px solid #333' : `1.5px solid ${d.template === 'services' ? '#333' : lineColor}`;
+  const hs = headsOf(d);
+  const gap = hs === 'pill' || hs === 'outline';
+  const border = gap || hs === 'solid' || hs === 'dark' ? '1.5px solid #333' : `1.5px solid ${lineColor}`;
   const rows = [...doc.rows];
   while (rows.length < (d.table.rows || 0)) rows.push(null);
   const fmt = (c, r, i) => {
@@ -251,7 +422,7 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, print }) {
   const zoom = d.paper === 'A5' ? 148 / 210 : 1;
 
   return (
-    <SelCtx.Provider value={onSel ? { sel, onSel } : null}>
+    <SelCtx.Provider value={onSel ? { sel, onSel, move: onMove } : null}>
       <div dir="rtl" onClick={() => onSel?.('page')}
         style={{ width: print ? '210mm' : 794, minHeight: print ? '296mm' : 1123, background: '#fff', color: d.colors.ink, fontFamily: `"${d.font}", sans-serif`,
           padding: 34, boxSizing: 'border-box', position: 'relative', fontSize: 14, zoom, overflow: 'hidden' }}>
@@ -277,7 +448,7 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, print }) {
           </Sel>
 
           <Sel k="table" style={{ marginTop: 10 }}>
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: d.template === 'pills' || d.template === 'frame' ? '4px 0' : 0, tableLayout: 'fixed' }}>
+            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: gap ? '4px 0' : 0, tableLayout: 'fixed' }}>
               <colgroup>{cols.map((c) => <col key={c.key} style={{ width: `${c.w || 15}%` }} />)}</colgroup>
               <thead><tr>{cols.map((c, i) => (
                 <th key={c.key} style={{ padding: 0 }}><Sel k={`col:${c.key}`} style={headStyle(d, c, i)}>{c.label}</Sel></th>
@@ -297,7 +468,7 @@ export function InvoiceSheet({ d, s = {}, doc, sel, onSel, print }) {
 
           <Sel k="total" style={{ display: 'flex', marginTop: 6, border: '1.5px solid #333', borderRadius: 8, overflow: 'hidden', alignItems: 'stretch' }}>
             <div style={{ width: `${cols.find((c) => c.key === 'amount')?.w || 18}%`, borderLeft: '1.5px solid #333', padding: '6px 8px', fontWeight: 800, fontSize: 16, textAlign: 'center' }}>{money(doc.total)}</div>
-            <div style={{ flex: 1, padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 10, background: d.template === 'pills' ? '#f6f4c8' : undefined }}>
+            <div style={{ flex: 1, padding: '6px 12px', display: 'flex', alignItems: 'center', gap: 10, background: layoutOf(d) === 'pills' ? '#f6f4c8' : undefined }}>
               <b style={{ color: d.colors.secondary }}>{d.total.label}</b>
               {d.total.words && <span style={{ fontWeight: 600 }}>{[d.total.wordsPrefix, toWords(doc.total), d.total.wordsSuffix].filter(Boolean).join(' ')}</span>}
             </div>

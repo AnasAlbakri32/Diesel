@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Plus, HardHat, Pencil, Trash2, Printer, Wallet } from 'lucide-react';
-import { Page, Modal, Field, Input, Empty, Tabs, useLoad, useUI } from '../components/ui.jsx';
+import { Page, Modal, Field, Input, Empty, Tabs, Phones, phonesText, useLoad, useUI } from '../components/ui.jsx';
 import { printDoc, Doc, Grid } from '../components/Print.jsx';
 import { call } from '../lib/api.js';
 import { money, qty, dmy, today } from '../lib/fmt.js';
@@ -71,10 +71,10 @@ function WorkerForm({ item, onClose, onSaved }) {
   return (
     <Modal title={item.id ? 'تعديل بيانات العامل' : 'عامل جديد'} onClose={onClose}
       footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-4 items-start">
         <Field label="الاسم *" className="col-span-2"><Input autoFocus value={w.name} onChange={set('name')} /></Field>
         <Field label="المهنة"><Input value={w.craft} onChange={set('craft')} placeholder="فني محركات، كهربائي، حداد…" /></Field>
-        <Field label="الهاتف"><Input value={w.phone} onChange={set('phone')} /></Field>
+        <Field label="أرقام الهاتف"><Phones value={w.phone} onChange={(phone) => setW({ ...w, phone })} /></Field>
         <Field label="نوع الأجر">
           <select className="ctl" value={w.wage_type} onChange={set('wage_type')}>{Object.entries(WAGE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         </Field>
@@ -121,7 +121,7 @@ function Ledger({ w, onChanged, onEdit, onDelete }) {
       <div className="box p-5 flex items-center gap-5">
         <div className="flex-1">
           <h2 className="text-[19px] font-bold">{w.name}</h2>
-          <div className="text-muted text-[13px]">{[w.craft, w.phone, `أجر ${WAGE[w.wage_type]} ${money(w.rate)}`].filter(Boolean).join(' · ')}</div>
+          <div className="text-muted text-[13px]">{[w.craft, phonesText(w.phone), `أجر ${WAGE[w.wage_type]} ${money(w.rate)}`].filter(Boolean).join(' · ')}</div>
         </div>
         {[['المستحق هذا الشهر', w.month_earn], ['الرصيد المستحق له', w.balance]].map(([k, v]) => (
           <div key={k} className="text-left"><div className="lbl !mb-0">{k}</div><div className={`num font-bold text-[18px] head ${k.includes('الرصيد') && v > 0 ? 'text-bad' : ''}`}>{money(v)}</div></div>

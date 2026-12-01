@@ -1,104 +1,158 @@
 import { useState } from 'react';
-import { FileSpreadsheet, Printer, ReceiptText, Wrench, Cog, HardHat, Tags, TrendingUp, Users } from 'lucide-react';
-import { Page, Field, Input, Empty, useUI } from '../components/ui.jsx';
+import { FileSpreadsheet, Printer, ReceiptText, Wrench, Cog, HardHat, Tags, TrendingUp, Users, ShoppingCart, ListTree, Rows3 } from 'lucide-react';
+import { Page, Field, Input, Empty, Tabs, useUI } from '../components/ui.jsx';
 import { printDoc, Doc } from '../components/Print.jsx';
 import { call, pickSave } from '../lib/api.js';
-import { money, qty, dmy, monthStart, today } from '../lib/fmt.js';
+import { money, qty, dmy, today } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
-const G = { none: 'بدون تجميع', machine: 'حسب الآلية', machine_type: 'حسب نوع الآلية', part: 'حسب القطعة', part_category: 'حسب صنف القطعة', customer: 'حسب الزبون', source: 'حسب المصدر', worker: 'حسب العامل' };
+const G = { month: 'حسب الشهر', machine: 'حسب الآلية', machine_type: 'حسب نوع الآلية', customer: 'حسب الزبون', part: 'حسب المادة', part_category: 'حسب صنف المادة',
+  source: 'حسب المصدر', worker: 'حسب العامل', workshop: 'حسب الورشة', none: 'بدون تجميع' };
+const MONEY_GROUPS = ['month', 'customer', 'machine', 'machine_type', 'part', 'part_category', 'workshop', 'none'];
 const KINDS = [
-  { id: 'sales', label: 'قائمة المبيعات', icon: ReceiptText, groups: ['machine', 'machine_type', 'part', 'part_category', 'customer', 'none'] },
-  { id: 'jobs', label: 'قائمة الصيانة', icon: Wrench, groups: ['machine', 'machine_type', 'customer', 'none'] },
-  { id: 'maint_parts', label: 'قطع الصيانة', icon: Cog, groups: ['machine', 'machine_type', 'part', 'part_category', 'none'] },
-  { id: 'labor', label: 'أجور التصليح', icon: HardHat, groups: ['machine', 'machine_type', 'customer', 'none'] },
-  { id: 'profit', label: 'صافي الأرباح', icon: TrendingUp, groups: ['machine', 'customer', 'machine_type', 'source', 'none'] },
-  { id: 'wages', label: 'أجور العمال', icon: Users, groups: ['worker', 'none'] },
+  { id: 'sales', label: 'المبيعات', icon: ReceiptText, groups: MONEY_GROUPS, note: 'كل مادة بيعت مع سعر بيعها وشرائها وربحها' },
+  { id: 'purchases', label: 'المشتريات', icon: ShoppingCart, groups: ['month', 'part', 'part_category', 'source', 'customer', 'machine', 'workshop', 'none'], note: 'كلفة شراء المواد المصروفة في البيع والصيانة' },
+  { id: 'profit', label: 'الأرباح', icon: TrendingUp, groups: ['month', 'source', 'customer', 'machine', 'machine_type', 'part_category', 'workshop', 'none'], note: 'الإيراد والشراء وصافي الربح لكل سطر بيع وصيانة' },
+  { id: 'jobs', label: 'قائمة الصيانة', icon: Wrench, groups: ['machine', 'machine_type', 'customer', 'month', 'workshop', 'none'] },
+  { id: 'maint_parts', label: 'قطع الصيانة', icon: Cog, groups: ['machine', 'machine_type', 'part', 'part_category', 'month', 'none'] },
+  { id: 'labor', label: 'أجور التصليح', icon: HardHat, groups: ['machine', 'machine_type', 'customer', 'month', 'none'] },
+  { id: 'wages', label: 'أجور العمال', icon: Users, groups: ['worker', 'month', 'none'] },
   { id: 'prices', label: 'أسعار القطع', icon: Tags, groups: ['part_category', 'machine_type', 'none'], noDate: true },
 ];
 
-const cell = (c, v) => (c.type === 't' ? (c.key === 'date' ? dmy(v) : v) : c.type === 'm' ? money(v) : qty(v));
+const cell = (c, v) => (c.type === 't' ? (c.key === 'date' ? dmy(v) : v) : c.type === 'm' ? money(v) : v == null ? '' : qty(v));
+const d0 = (y, m, d) => new Date(y, m, d).toLocaleDateString('en-CA');
+const PERIODS = (() => {
+  const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+  return [['هذا الشهر', d0(y, m, 1), today()], ['الشهر الماضي', d0(y, m - 1, 1), d0(y, m, 0)], ['آخر 3 أشهر', d0(y, m - 2, 1), today()], ['هذه السنة', d0(y, 0, 1), today()], ['السنة الماضية', d0(y - 1, 0, 1), d0(y - 1, 11, 31)]];
+})();
+
+/** ملخص: سطر واحد لكل مجموعة بعدد السطور ومجاميع المبالغ ونسبة الربح */
+function summarize(r, groupLabel) {
+  const m = r.columns.filter((c) => c.type === 'm');
+  const margin = m.some((c) => c.key === 'profit') && m.some((c) => c.key === 'revenue');
+  const columns = [{ key: 'key', label: groupLabel, type: 't' }, { key: 'count', label: 'عدد السطور', type: 'n' }, ...m,
+    ...(margin ? [{ key: 'margin', label: 'نسبة الربح %', type: 'n' }] : [])];
+  const rows = r.groups.map((g) => ({ key: g.key, count: g.rows.length, ...g.totals, margin: margin && g.totals.revenue ? Math.round((g.totals.profit / g.totals.revenue) * 1000) / 10 : null }));
+  return { title: r.title, columns, groups: [{ key: 'الكل', rows, totals: r.totals }], totals: r.totals, summary: true,
+    margin: margin && r.totals.revenue ? Math.round((r.totals.profit / r.totals.revenue) * 1000) / 10 : null };
+}
 
 export default function Reports() {
-  const { settings } = useData();
+  const { settings, workshops, ws } = useData();
   const { say } = useUI();
-  const [f, setF] = useState({ kind: 'sales', group: 'machine', from: monthStart(), to: today() });
-  const [r, setR] = useState(null);
+  const [f, setF] = useState({ kind: 'sales', group: 'month', from: PERIODS[0][1], to: PERIODS[0][2], all: false });
+  const [view, setView] = useState('detail');
+  const [raw, setR] = useState(null);
   const k = KINDS.find((x) => x.id === f.kind);
-  const period = k.noDate ? `حتى ${dmy(today())}` : `للمدة من ${dmy(f.from)} إلى ${dmy(f.to)}`;
-  const title = r && `${r.title}${f.group !== 'none' ? ' ' + G[f.group] : ''}`;
+  const grouped = f.group !== 'none';
+  const r = raw && (view === 'summary' && grouped ? summarize(raw, G[f.group].replace('حسب ', '')) : raw);
+  const scope = f.all ? 'كل الورش' : ws.name;
+  const period = k.noDate ? `حتى ${dmy(today())}` : `من ${dmy(f.from)} إلى ${dmy(f.to)}`;
+  const title = r && `${r.title}${grouped ? ' ' + G[f.group] : ''}${r.summary ? ' (ملخص)' : ''}`;
+  const showGroups = grouped && !r?.summary;
 
-  const run = (nf = f) => call('report_run', { f: nf }).then(setR).catch((e) => say(e, true));
-  const pick = (patch) => { const nf = { ...f, ...patch }; setF(nf); setR(null); };
+  const run = () => call('report_run', { f }).then(setR).catch((e) => say(e, true));
+  const pick = (patch) => { setF({ ...f, ...patch }); setR(null); };
 
   const xlsx = async () => {
     const path = await pickSave(`${title} ${f.to}.xlsx`, 'xlsx');
     if (!path) return;
-    call('export_xlsx', { path, data: { ...r, title, subtitle: period, grouped: f.group !== 'none' } })
+    call('export_xlsx', { path, data: { ...r, title, subtitle: `${scope} — ${period}`, grouped: showGroups } })
       .then(() => say('حُفظ ملف Excel')).catch((e) => say(e, true));
   };
   const print = () => printDoc(
-    <Doc s={settings} title={title} date={period} sign={['المحاسب', 'المدير']}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11 }}>
-        <thead><tr>{r.columns.map((c) => <th key={c.key} style={{ background: '#f4f1ec', border: '1px solid #d9d4cc', padding: '5px 6px', textAlign: 'right' }}>{c.label}</th>)}</tr></thead>
+    <Doc s={settings} title={title} date={`${scope} — ${period}`} sign={['المحاسب', 'المدير المفوض']}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 10.5 }}>
+        <thead><tr>{r.columns.map((c) => <th key={c.key} style={{ background: '#f4f1ec', border: '1px solid #d9d4cc', padding: '5px 4px', textAlign: 'right' }}>{c.label}</th>)}</tr></thead>
         {r.groups.map((g) => (
           <tbody key={g.key}>
-            {f.group !== 'none' && <tr><td colSpan={r.columns.length} style={{ padding: '8px 6px 4px', fontWeight: 700, fontSize: 12.5 }}>{g.key}</td></tr>}
-            {g.rows.map((row, i) => <tr key={i}>{r.columns.map((c) => <td key={c.key} style={{ border: '1px solid #d9d4cc', padding: '4px 6px' }}>{cell(c, row[c.key])}</td>)}</tr>)}
-            {f.group !== 'none' && <Totals cols={r.columns} t={g.totals} label={`مجموع ${g.key}`} print />}
+            {showGroups && <tr><td colSpan={r.columns.length} style={{ padding: '8px 6px 4px', fontWeight: 700, fontSize: 12 }}>{g.key}</td></tr>}
+            {g.rows.map((row, i) => <tr key={i}>{r.columns.map((c) => <td key={c.key} style={{ border: '1px solid #d9d4cc', padding: '3px 4px' }}>{cell(c, row[c.key])}</td>)}</tr>)}
+            {showGroups && <Totals cols={r.columns} t={g.totals} label={`مجموع ${g.key}`} print />}
           </tbody>
         ))}
-        <tfoot><Totals cols={r.columns} t={r.totals} label="الإجمالي العام" print /></tfoot>
+        <tfoot><Totals cols={r.columns} t={{ ...r.totals, margin: r.margin }} label="الإجمالي العام" print /></tfoot>
       </table>
     </Doc>,
   );
-  const count = r?.groups.reduce((s, g) => s + g.rows.length, 0) ?? 0;
+  const count = raw?.groups.reduce((s, g) => s + g.rows.length, 0) ?? 0;
+  const tot = raw?.totals ?? {};
 
   return (
-    <Page title="التقارير والقوائم" sub="قوائم البيع والصيانة وأجور العمل مفهرسة حسب الآلية ونوعها أو القطعة وصنفها، قابلة للتصدير إلى Excel"
+    <Page title="التقارير" sub="تقارير البيع والشراء والأرباح بالتفصيل أو كملخص، مع الصيانة والأجور والأسعار"
       actions={r && count > 0 && <>
         <button className="btn" onClick={print}><Printer size={17} />طباعة</button>
         <button className="btn btn-main" onClick={xlsx}><FileSpreadsheet size={17} />تصدير Excel</button>
       </>}>
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-8 gap-2">
         {KINDS.map((x) => (
-          <button key={x.id} onClick={() => pick({ kind: x.id, group: x.groups[0] })}
-            className={`box !shadow-none px-3 py-3 flex items-center gap-2 text-right text-[13.5px] transition ${f.kind === x.id ? '!border-accent !bg-soft' : 'hover:!border-accent/50'}`}>
-            <x.icon size={20} className={f.kind === x.id ? 'text-accent' : 'text-muted'} /><span className="font-semibold">{x.label}</span>
+          <button key={x.id} onClick={() => pick({ kind: x.id, group: x.groups[0] })} title={x.note}
+            className={`box !shadow-none px-3 py-3 flex flex-col items-start gap-1.5 text-right text-[13.5px] transition ${f.kind === x.id ? '!border-accent !bg-soft' : 'hover:!border-accent/50'}`}>
+            <x.icon size={19} className={f.kind === x.id ? 'text-accent' : 'text-muted'} /><span className="font-semibold">{x.label}</span>
           </button>
         ))}
       </div>
-      <div className="flex items-end gap-3">
-        <div>
-          <span className="lbl">الفهرسة</span>
-          <div className="flex flex-wrap gap-1.5">
-            {k.groups.map((g) => (
-              <button key={g} onClick={() => pick({ group: g })}
-                className={`tag h-9 !px-3.5 border transition ${f.group === g ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>{G[g]}</button>
-            ))}
-          </div>
+
+      <div className="box !shadow-none p-4 flex flex-col gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="lbl !mb-0 w-16">التجميع</span>
+          {k.groups.filter((g) => g !== 'workshop' || f.all).map((g) => (
+            <button key={g} onClick={() => pick({ group: g })}
+              className={`tag h-8 !px-3 border transition ${f.group === g ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>{G[g]}</button>
+          ))}
         </div>
-        {!k.noDate && <>
-          <Field label="من تاريخ" className="w-40 mr-auto"><Input type="date" value={f.from} onChange={(e) => pick({ from: e.target.value })} /></Field>
-          <Field label="إلى تاريخ" className="w-40"><Input type="date" value={f.to} onChange={(e) => pick({ to: e.target.value })} /></Field>
-        </>}
-        <button className={`btn btn-main ${k.noDate ? 'mr-auto' : ''}`} onClick={() => run()}>عرض التقرير</button>
+        <div className="flex items-end gap-2 flex-wrap">
+          {!k.noDate && <>
+            <span className="lbl !mb-2.5 w-16">الفترة</span>
+            {PERIODS.map(([l, a, b]) => (
+              <button key={l} onClick={() => pick({ from: a, to: b })} className={`tag h-8 !px-3 border mb-1 ${f.from === a && f.to === b ? 'border-accent text-accent' : 'border-line text-muted hover:text-ink'}`}>{l}</button>
+            ))}
+            <Field label="من" className="w-40"><Input type="date" value={f.from} onChange={(e) => pick({ from: e.target.value })} /></Field>
+            <Field label="إلى" className="w-40"><Input type="date" value={f.to} onChange={(e) => pick({ to: e.target.value })} /></Field>
+          </>}
+          {workshops.length > 1 && (
+            <label className="flex items-center gap-2 text-[13.5px] cursor-pointer mb-2.5 mr-2">
+              <input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={f.all} onChange={(e) => pick({ all: e.target.checked, group: !e.target.checked && f.group === 'workshop' ? k.groups[0] : f.group })} />كل الورش
+            </label>
+          )}
+          <button className="btn btn-main mr-auto" onClick={run}>عرض التقرير</button>
+        </div>
       </div>
 
+      {raw && count > 0 && ['sales', 'profit', 'purchases'].includes(f.kind) && (
+        <div className="grid grid-cols-4 gap-3">
+          {[['الإيراد', tot.revenue], ['الشراء', tot.cost], ['صافي الربح', tot.profit], ['عدد السطور', count, 1]].filter(([, v]) => v !== undefined).map(([l, v, n]) => (
+            <div key={l} className="box !shadow-none px-4 py-2.5"><div className="lbl !mb-0">{l}</div>
+              <div className={`num font-bold text-[18px] head ${l === 'صافي الربح' ? (v < 0 ? 'text-bad' : 'text-good') : ''}`}>{n ? v : money(v)}
+                {l === 'صافي الربح' && tot.revenue ? <span className="text-[12.5px] text-muted font-normal mr-2">{Math.round((v / tot.revenue) * 1000) / 10}%</span> : null}</div></div>
+          ))}
+        </div>
+      )}
+
+      {r && (
+        <div className="flex items-center gap-3">
+          {grouped && <Tabs value={view} onChange={setView} items={[['detail', 'التفاصيل'], ['summary', 'الملخص']]} />}
+          <span className="text-muted text-[13px]">{scope} · {period}</span>
+        </div>
+      )}
+
       <div className="box flex-1 min-h-0 overflow-auto">
-        {!r && <Empty icon={FileSpreadsheet} text="اختر نوع القائمة وطريقة الفهرسة ثم اضغط «عرض التقرير»" />}
+        {!r && <Empty icon={view === 'summary' ? ListTree : Rows3} text="اختر نوع التقرير والتجميع والفترة ثم اضغط «عرض التقرير»" />}
         {r && count === 0 && <Empty icon={FileSpreadsheet} text="لا توجد حركات ضمن الفترة المحددة" />}
         {r && count > 0 && (
           <table className="grid-t">
             <thead><tr>{r.columns.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
             {r.groups.map((g) => (
               <tbody key={g.key}>
-                {f.group !== 'none' && <tr><td colSpan={r.columns.length} className="!pt-4 font-bold text-accent head">{g.key} <span className="text-muted font-normal text-[12.5px]">· {g.rows.length} سطر</span></td></tr>}
-                {g.rows.map((row, i) => <tr key={i}>{r.columns.map((c) => <td key={c.key} className={c.type !== 't' ? 'num' : ''}>{cell(c, row[c.key])}</td>)}</tr>)}
-                {f.group !== 'none' && <Totals cols={r.columns} t={g.totals} label={`مجموع ${g.key}`} />}
+                {showGroups && <tr><td colSpan={r.columns.length} className="!pt-4 font-bold text-accent head">{g.key} <span className="text-muted font-normal text-[12.5px]">· {g.rows.length} سطر</span></td></tr>}
+                {g.rows.map((row, i) => <tr key={i}>{r.columns.map((c) => (
+                  <td key={c.key} className={`${c.type !== 't' ? 'num' : ''} ${c.key === 'profit' && row[c.key] < 0 ? 'text-bad' : ''} ${r.summary && c.key === 'key' ? 'font-semibold' : ''}`}>{cell(c, row[c.key])}</td>
+                ))}</tr>)}
+                {showGroups && <Totals cols={r.columns} t={g.totals} label={`مجموع ${g.key}`} />}
               </tbody>
             ))}
-            <tfoot><Totals cols={r.columns} t={r.totals} label="الإجمالي العام" big /></tfoot>
+            <tfoot><Totals cols={r.columns} t={{ ...r.totals, margin: r.margin }} label="الإجمالي العام" big /></tfoot>
           </table>
         )}
       </div>
@@ -112,7 +166,7 @@ function Totals({ cols, t, label, big, print }) {
   return (
     <tr>
       {cols.map((c, i) => (
-        <td key={c.key} style={st} className={cls}>{i === 0 ? label : c.type === 'm' ? money(t[c.key]) : ''}</td>
+        <td key={c.key} style={st} className={cls}>{i === 0 ? label : c.type === 'm' ? money(t[c.key]) : c.key === 'margin' && t.margin != null ? t.margin : ''}</td>
       ))}
     </tr>
   );

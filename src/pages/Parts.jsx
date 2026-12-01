@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Plus, Cog, Pencil, Trash2, History } from 'lucide-react';
+import { Plus, Cog, Pencil, Trash2, History, ImagePlus } from 'lucide-react';
 import { Page, SearchBox, Select, Modal, Field, Input, Area, Empty, useLoad, useUI } from '../components/ui.jsx';
 import { call } from '../lib/api.js';
 import { money, qty, dmy } from '../lib/fmt.js';
+import { readImage } from '../lib/image.js';
 import { useData } from '../App.jsx';
 
 export default function Parts() {
@@ -39,7 +40,9 @@ export default function Parts() {
               {list?.map((p) => (
                 <tr key={p.id} onDoubleClick={() => setEdit(p)}>
                   <td className="num text-muted">{p.code}</td>
-                  <td className="font-medium">{p.name}{p.brand && <div className="text-[12px] text-muted font-normal">{p.brand}</div>}</td>
+                  <td className="font-medium"><span className="flex items-center gap-2.5">
+                    {p.image ? <img src={p.image} alt="" className="w-9 h-9 rounded-ctl object-cover" /> : <span className="w-9 h-9 rounded-ctl bg-soft grid place-items-center"><Cog size={16} className="text-accent/60" /></span>}
+                    <span>{p.name}{p.brand && <span className="block text-[12px] text-muted font-normal">{p.brand}</span>}</span></span></td>
                   <td>{p.cat || <span className="text-muted">—</span>}</td>
                   <td className="text-[13px] text-muted max-w-52 truncate" title={p.types}>{p.types || 'عامة'}</td>
                   <td className="num"><span className={p.qty <= p.min_qty ? 'text-bad font-semibold' : ''}>{qty(p.qty)}</span> <span className="text-muted text-[12px]">{p.unit}</span></td>
@@ -74,13 +77,19 @@ function PartForm({ item, onClose, onSaved }) {
   const save = () => {
     if (!p.name?.trim()) return say('اكتب اسم القطعة', true);
     const n = (k) => +p[k] || 0;
-    call('part_save', { item: { ...p, category_id: n('category_id') || null, cost: n('cost'), price: n('price'), qty: n('qty'), min_qty: n('min_qty') }, fits })
+    const { cat, types, type_ids, ...clean } = p;
+    call('part_save', { item: { ...clean, category_id: n('category_id') || null, cost: n('cost'), price: n('price'), qty: n('qty'), min_qty: n('min_qty') }, fits })
       .then(() => { say('حُفظت القطعة'); onSaved(); }).catch((e) => say(e, true));
   };
   return (
     <Modal title={item.id ? 'تعديل قطعة غيار' : 'إضافة قطعة غيار'} onClose={onClose} wide
       footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={onClose}>إلغاء</button></>}>
       <div className="grid grid-cols-4 gap-4">
+        <label className="row-span-2 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent relative min-h-36">
+          {p.image ? <img src={p.image} alt="" className="w-full h-full object-cover absolute inset-0" /> : <span className="flex flex-col items-center gap-1 text-muted text-[13px]"><ImagePlus size={22} />صورة المادة</span>}
+          {p.image && <button type="button" className="absolute top-1.5 left-1.5 tag bg-raise border border-line text-bad" onClick={(e) => { e.preventDefault(); setP({ ...p, image: '' }); }}>إزالة</button>}
+          <input type="file" accept="image/*" hidden onChange={(e) => readImage(e.target.files[0], 500).then((image) => setP((o) => ({ ...o, image }))).catch(() => {})} />
+        </label>
         <Field label="اسم القطعة *" className="col-span-2"><Input autoFocus value={p.name} onChange={set('name')} placeholder="مثال: فلتر زيت محرك" /></Field>
         <Field label="الرمز / رقم القطعة"><Input value={p.code} onChange={set('code')} /></Field>
         <Field label="الصنف"><Select items={cats} empty="— اختر —" value={p.category_id} onChange={set('category_id')} /></Field>

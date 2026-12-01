@@ -1,22 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Check, DatabaseBackup, Upload, ImagePlus } from 'lucide-react';
-import { Page, Field, Input, Area, useUI } from '../components/ui.jsx';
+import { Page, Field, Input, Area, Phones, useUI } from '../components/ui.jsx';
 import { call, pickSave, pickOpen } from '../lib/api.js';
 import { THEMES, applyTheme, savedTheme } from '../lib/theme.js';
 import { today } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
 export default function SettingsPage() {
-  const { settings, refresh } = useData();
+  const { ws, refresh } = useData();
   const { say, confirm } = useUI();
-  const [s, setS] = useState(settings);
+  const [s, setS] = useState(ws);
   const [look, setLook] = useState({ theme: 'warm', accent: 'a', bg: 'charcoal', ...savedTheme() });
   const [path, setPath] = useState('');
   useEffect(() => { call('db_path').then(setPath).catch(() => {}); }, []);
   const set = (k) => (e) => setS({ ...s, [k]: e.target.value });
 
-  const saveInfo = () => call('settings_set', { data: Object.fromEntries(['company', 'phone', 'address', 'manager', 'tax_no', 'logo', 'tax_id_front', 'tax_id_back', 'print_note'].map((k) => [k, s[k] ?? ''])) })
-    .then(() => { refresh(); say('حُفظت بيانات الورشة'); }).catch((e) => say(e, true));
+  const saveInfo = () => {
+    if (!s.name?.trim()) return say('اكتب اسم الورشة', true);
+    const { jobs, invoices, workers, ...item } = s;
+    call('workshop_save', { item }).then(() => { refresh(); say('حُفظت بيانات الورشة'); }).catch((e) => say(e, true));
+  };
   const choose = (patch) => { const n = { ...look, ...patch }; setLook(n); applyTheme(n); };
 
   // تصغير الصورة قبل حفظها حتى لا تثقل قاعدة البيانات
@@ -44,10 +47,10 @@ export default function SettingsPage() {
   };
 
   return (
-    <Page title="الإعدادات" sub="بيانات الورشة التي تظهر في المطبوعات، والمظهر، والنسخ الاحتياطي">
+    <Page title="الإعدادات" sub="بيانات الورشة الحالية التي تظهر في المطبوعات، والمظهر، والنسخ الاحتياطي">
       <div className="overflow-auto -mx-2 px-2 grid grid-cols-2 gap-4 items-start">
         <section className="box p-6 flex flex-col gap-4">
-          <h3 className="font-bold">بيانات الورشة</h3>
+          <h3 className="font-bold">بيانات الورشة الحالية</h3>
           <div className="flex gap-4 items-center">
             <label className="w-20 h-20 shrink-0 rounded-box border border-dashed border-line grid place-items-center cursor-pointer overflow-hidden bg-raise hover:border-accent">
               {s.logo ? <img src={s.logo} alt="" className="w-full h-full object-contain" /> : <ImagePlus className="text-muted" />}
@@ -56,9 +59,9 @@ export default function SettingsPage() {
             <div className="text-[13px] text-muted">الشعار يظهر في رأس الفواتير وبطاقات الصيانة، وكعلامة مائية خفيفة في خلفيتها.
               {s.logo && <button className="block text-bad mt-1" onClick={() => setS({ ...s, logo: '' })}>إزالة الشعار</button>}</div>
           </div>
-          <Field label="اسم الورشة أو الشركة"><Input value={s.company} onChange={set('company')} placeholder="ورشة الديزل" /></Field>
+          <Field label="اسم الورشة أو الشركة"><Input value={s.name} onChange={set('name')} placeholder="ورشة الديزل" /></Field>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="أرقام الهاتف"><Input value={s.phone} onChange={set('phone')} /></Field>
+            <Field label="أرقام الهاتف"><Phones value={s.phone} onChange={(phone) => setS({ ...s, phone })} /></Field>
             <Field label="العنوان"><Input value={s.address} onChange={set('address')} /></Field>
             <Field label="اسم المدير المفوض"><Input value={s.manager} onChange={set('manager')} /></Field>
             <Field label="الرقم الضريبي"><Input value={s.tax_no} onChange={set('tax_no')} /></Field>

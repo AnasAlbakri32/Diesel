@@ -67,13 +67,13 @@ export default function Items({ items, onChange, typeId, free }) {
         )}
       </div>
       <div className="box !shadow-none overflow-hidden">
-        <table className="grid-t">
+        <table className={`grid-t ${free ? 'table-fixed [&_td]:!px-1.5 [&_th]:!px-1.5' : ''}`}>
           <thead><tr>
             {!free && <th className="w-32">الرمز</th>}
             <th>{free ? 'اسم المادة' : 'القطعة'}</th>
-            {free && <><th className="w-36">المنشأ</th><th className="w-28">وحدة القياس</th></>}
-            <th className="w-24">الكمية</th>{free && <th className="w-32" title="لا يظهر في الفاتورة المطبوعة">سعر الشراء</th>}<th className="w-32">{free ? 'سعر البيع' : 'السعر'}</th>
-            <th className="w-36">{free ? 'إجمالي سعر البيع' : 'المبلغ'}</th><th className="w-10" />
+            {free && <><th className="w-[13%]">المنشأ</th><th className="w-[10%]">الوحدة</th></>}
+            <th className={free ? 'w-[8%]' : 'w-24'}>الكمية</th>{free && <th className="w-[12%]" title="لا يظهر في الفاتورة المطبوعة">سعر الشراء</th>}<th className={free ? 'w-[12%]' : 'w-32'}>{free ? 'سعر البيع' : 'السعر'}</th>
+            <th className={free ? 'w-[13%]' : 'w-36'}>{free ? 'الإجمالي' : 'المبلغ'}</th><th className="w-10" />
           </tr></thead>
           <tbody>
             {items.length === 0 && <tr><td colSpan={7} className="text-center text-muted py-6">لم تُضف مواد بعد</td></tr>}

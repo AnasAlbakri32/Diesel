@@ -1,17 +1,73 @@
 import { useState } from 'react';
-import { Plus, Pencil, Trash2, Check, X } from 'lucide-react';
-import { Page, Tabs, Modal, Field, Input, Area, SearchBox, useUI } from '../components/ui.jsx';
+import { Plus, Pencil, Trash2, Check, X, Building2, ArrowLeftRight } from 'lucide-react';
+import { Page, Tabs, Modal, Field, Input, Area, SearchBox, Phones, phonesText, useUI } from '../components/ui.jsx';
 import { call } from '../lib/api.js';
 import { money } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
-export default function BaseData() {
-  const [tab, setTab] = useState('machine_types');
+export default function BaseData({ arg }) {
+  const [tab, setTab] = useState(arg?.tab || 'machine_types');
   return (
-    <Page title="البيانات الأساسية" sub="أنواع الآليات وأصناف القطع والزبائن التي تعتمد عليها بقية الشاشات"
-      actions={<Tabs value={tab} onChange={setTab} items={[['machine_types', 'أنواع الآليات'], ['part_categories', 'أصناف القطع'], ['customers', 'الزبائن والمالكون']]} />}>
-      {tab === 'customers' ? <Customers /> : <Lookup key={tab} table={tab} />}
+    <Page title="البيانات الأساسية" sub="بيانات مشتركة تستخدمها كل الورش: أنواع الآليات وأصناف القطع والزبائن، مع إدارة الورش"
+      actions={<Tabs value={tab} onChange={setTab} items={[['machine_types', 'أنواع الآليات'], ['part_categories', 'أصناف القطع'], ['customers', 'الزبائن والمالكون'], ['workshops', 'الورش']]} />}>
+      {tab === 'customers' ? <Customers /> : tab === 'workshops' ? <Workshops /> : <Lookup key={tab} table={tab} />}
     </Page>
+  );
+}
+
+function Workshops() {
+  const { workshops, ws, refresh, useWs } = useData();
+  const { say, confirm } = useUI();
+  const [edit, setEdit] = useState(null);
+  const save = () => {
+    if (!edit.name?.trim()) return say('اكتب اسم الورشة', true);
+    const { jobs, invoices, workers, ...item } = edit;
+    call('workshop_save', { item }).then(() => { setEdit(null); refresh(); say('حُفظت بيانات الورشة'); }).catch((e) => say(e, true));
+  };
+  const del = async (w) => {
+    if (!(await confirm(`حذف الورشة «${w.name}»؟`))) return;
+    call('workshop_delete', { id: w.id }).then(async () => { if (w.id === ws.id) await useWs(workshops.find((x) => x.id !== w.id).id); else refresh(); }).catch((e) => say(e, true));
+  };
+  return (
+    <>
+      <div className="flex items-center gap-3">
+        <p className="text-muted text-[13.5px]">كل ورشة لها أوامر صيانتها وفواتيرها وعمالها وترقيمها وتصميم فواتيرها، وتشترك الورش في الآليات وقطع الغيار والزبائن.</p>
+        <button className="btn btn-main mr-auto" onClick={() => setEdit({})}><Plus size={17} />ورشة جديدة</button>
+      </div>
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4 content-start overflow-auto">
+        {workshops.map((w) => (
+          <article key={w.id} className={`box p-5 flex flex-col gap-3 ${w.id === ws.id ? '!border-accent' : ''}`}>
+            <div className="flex items-center gap-3">
+              {w.logo ? <img src={w.logo} alt="" className="w-11 h-11 rounded-ctl object-cover" /> : <span className="w-11 h-11 rounded-ctl bg-soft text-accent grid place-items-center"><Building2 size={21} /></span>}
+              <div className="flex-1 min-w-0"><div className="font-bold truncate">{w.name}</div><div className="text-[12.5px] text-muted truncate">{w.address || '—'}</div></div>
+              {w.id === ws.id && <span className="tag bg-accent text-accent-ink">الحالية</span>}
+            </div>
+            <div className="text-[13px] num text-muted" dir="ltr" style={{ textAlign: 'right' }}>{phonesText(w.phone) || '—'}</div>
+            <div className="grid grid-cols-3 gap-2 text-center">
+              {[['أوامر صيانة', w.jobs], ['فواتير', w.invoices], ['عمال', w.workers]].map(([k, v]) => <div key={k} className="rounded-ctl bg-raise border border-line py-1.5"><div className="font-bold num">{v}</div><div className="text-[11.5px] text-muted">{k}</div></div>)}
+            </div>
+            <div className="flex gap-1 border-t border-line pt-2">
+              {w.id !== ws.id && <button className="btn btn-sm flex-1 justify-center" onClick={() => useWs(w.id)}><ArrowLeftRight size={14} />الانتقال إليها</button>}
+              <button className="btn btn-ghost btn-sm" onClick={() => setEdit(w)}><Pencil size={15} /></button>
+              <button className="btn btn-ghost btn-sm text-bad" onClick={() => del(w)}><Trash2 size={15} /></button>
+            </div>
+          </article>
+        ))}
+      </div>
+      {edit && (
+        <Modal title={edit.id ? 'تعديل بيانات الورشة' : 'ورشة جديدة'} onClose={() => setEdit(null)}
+          footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
+          <div className="grid grid-cols-2 gap-4 items-start">
+            <Field label="اسم الورشة *" className="col-span-2"><Input autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+            <Field label="أرقام الهاتف"><Phones value={edit.phone} onChange={(phone) => setEdit({ ...edit, phone })} /></Field>
+            <Field label="العنوان"><Input value={edit.address} onChange={(e) => setEdit({ ...edit, address: e.target.value })} /></Field>
+            <Field label="اسم المدير المفوض"><Input value={edit.manager} onChange={(e) => setEdit({ ...edit, manager: e.target.value })} /></Field>
+            <Field label="الرقم الضريبي"><Input value={edit.tax_no} onChange={(e) => setEdit({ ...edit, tax_no: e.target.value })} /></Field>
+          </div>
+          <p className="text-[12.5px] text-muted mt-3">الشعار وصور الهوية الضريبية تُضاف من صفحة الإعدادات بعد الانتقال إلى الورشة.</p>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -88,7 +144,7 @@ function Customers() {
           <tbody>
             {shown.map((c) => (
               <tr key={c.id} onDoubleClick={() => setEdit(c)}>
-                <td className="font-medium">{c.name}</td><td className="num">{c.phone}</td><td className="text-muted">{c.address}</td>
+                <td className="font-medium">{c.name}</td><td className="num" dir="ltr" style={{ textAlign: 'right' }}>{phonesText(c.phone)}</td><td className="text-muted">{c.address}</td>
                 <td className="num">{c.machines}</td><td className={`num ${c.due > 0 ? 'text-bad font-semibold' : 'text-muted'}`}>{money(c.due)}</td>
                 <td className="text-left whitespace-nowrap">
                   <button className="btn btn-ghost btn-sm" onClick={() => setEdit(c)}><Pencil size={15} /></button>
@@ -102,9 +158,9 @@ function Customers() {
       {edit && (
         <Modal title={edit.id ? 'تعديل بيانات الزبون' : 'زبون جديد'} onClose={() => setEdit(null)}
           footer={<><button className="btn btn-main" onClick={save}>حفظ</button><button className="btn" onClick={() => setEdit(null)}>إلغاء</button></>}>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-4 items-start">
             <Field label="الاسم *" className="col-span-2"><Input autoFocus value={edit.name} onChange={set('name')} /></Field>
-            <Field label="الهاتف"><Input value={edit.phone} onChange={set('phone')} /></Field>
+            <Field label="أرقام الهاتف"><Phones value={edit.phone} onChange={(phone) => setEdit({ ...edit, phone })} /></Field>
             <Field label="العنوان"><Input value={edit.address} onChange={set('address')} /></Field>
             <Field label="ملاحظات" className="col-span-2"><Area rows={2} value={edit.notes} onChange={set('notes')} /></Field>
           </div>

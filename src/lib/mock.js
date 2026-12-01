@@ -31,21 +31,25 @@ const workers = [
 ];
 
 const report = {
-  title: 'قائمة المبيعات',
-  columns: [['date', 'التاريخ', 't'], ['no', 'رقم الفاتورة', 't'], ['customer', 'الزبون', 't'], ['name', 'القطعة', 't'], ['cat', 'صنف القطعة', 't'], ['qty', 'الكمية', 'n'], ['price', 'السعر', 'n'], ['amount', 'المبلغ', 'm']].map(([key, label, type]) => ({ key, label, type })),
+  title: 'تقرير المبيعات',
+  columns: [['date', 'التاريخ', 't'], ['no', 'رقم الفاتورة', 't'], ['customer', 'الزبون', 't'], ['name', 'المادة', 't'], ['cat', 'صنف القطعة', 't'], ['qty', 'الكمية', 'n'], ['price', 'سعر البيع', 'n'], ['revenue', 'إجمالي البيع', 'm'], ['cost', 'إجمالي الشراء', 'm'], ['profit', 'الربح', 'm']].map(([key, label, type]) => ({ key, label, type })),
   groups: [
-    { key: 'EX-01 - حفارة كوماتسو PC200', totals: { amount: 205000 }, rows: [
-      { date: '2026-11-03', no: 'INV-0012', customer: 'مديرية بلدية الكوت', name: 'فلتر زيت محرك', cat: 'فلاتر', qty: 2, price: 25000, amount: 50000 },
-      { date: '2026-11-03', no: 'INV-0012', customer: 'مديرية بلدية الكوت', name: 'فلتر هيدروليك راجع', cat: 'فلاتر', qty: 1, price: 60000, amount: 60000 },
-      { date: '2026-11-18', no: 'INV-0019', customer: 'مديرية بلدية الكوت', name: 'طقم سيلات جك ذراع', cat: 'هيدروليك', qty: 1, price: 95000, amount: 95000 }] },
-    { key: 'WL-03 - شفل كاتربلر 966H', totals: { amount: 544000 }, rows: [
-      { date: '2026-11-09', no: 'INV-0015', customer: 'شركة الرافدين للمقاولات', name: 'فلتر ديزل', cat: 'فلاتر', qty: 2, price: 32000, amount: 64000 },
-      { date: '2026-11-22', no: 'INV-0021', customer: 'شركة الرافدين للمقاولات', name: 'زيت هيدروليك 46 (برميل)', cat: 'هيدروليك', qty: 1, price: 480000, amount: 480000 }] },
+    { key: '2026-11', totals: { revenue: 205000, cost: 150000, profit: 55000 }, rows: [
+      { date: '2026-11-03', no: 'INV-0012', customer: 'مديرية بلدية الكوت', name: 'فلتر زيت محرك', cat: 'فلاتر', qty: 2, price: 25000, revenue: 50000, cost: 39000, profit: 11000 },
+      { date: '2026-11-03', no: 'INV-0012', customer: 'مديرية بلدية الكوت', name: 'فلتر هيدروليك راجع', cat: 'فلاتر', qty: 1, price: 60000, revenue: 60000, cost: 46800, profit: 13200 },
+      { date: '2026-11-18', no: 'INV-0019', customer: 'مديرية بلدية الكوت', name: 'طقم سيلات جك ذراع', cat: 'هيدروليك', qty: 1, price: 95000, revenue: 95000, cost: 74100, profit: 20900 }] },
+    { key: '2026-12', totals: { revenue: 544000, cost: 450000, profit: 94000 }, rows: [
+      { date: '2026-11-09', no: 'INV-0015', customer: 'شركة الرافدين للمقاولات', name: 'فلتر ديزل', cat: 'فلاتر', qty: 2, price: 32000, revenue: 64000, cost: 49920, profit: 14080 },
+      { date: '2026-11-22', no: 'INV-0021', customer: 'شركة الرافدين للمقاولات', name: 'زيت هيدروليك 46 (برميل)', cat: 'هيدروليك', qty: 1, price: 480000, revenue: 480000, cost: 374400, profit: 105600 }] },
   ],
-  totals: { amount: 749000 },
+  totals: { revenue: 749000, cost: 600000, profit: 149000 },
 };
 
+const workshopsL = [{ id: 1, name: 'ورشة البكري لصيانة الآليات الثقيلة', phone: '07800000000\n07701112233', address: 'الكوت - الحي الصناعي', manager: 'أنس', jobs: 6, invoices: 21, workers: 3 },
+  { id: 2, name: 'ورشة البكري — فرع الموصل', phone: '07511112222', address: 'الموصل - صناعة الأيسر - شارع 60', jobs: 2, invoices: 5, workers: 1 }];
 const api = {
+  workshop_use: ({ id }) => id || 1,
+  workshops_list: () => workshopsL,
   lookup_list: ({ table }) => (table === 'machine_types' ? types : cats),
   customers_list: () => customers,
   settings_get: () => ({ company: 'ورشة البكري لصيانة الآليات الثقيلة', phone: '07800000000', address: 'الكوت - الحي الصناعي' }),

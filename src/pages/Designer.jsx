@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Copy, Trash2, CheckCircle2, ChevronRight, ChevronLeft, Eye, EyeOff, MousePointerClick, ImagePlus, X } from 'lucide-react';
+import { Plus, Copy, Trash2, CheckCircle2, ChevronRight, ChevronLeft, Eye, EyeOff, MousePointerClick, ImagePlus, X, GripVertical } from 'lucide-react';
 import { Page, Modal, Field, Input, useUI } from '../components/ui.jsx';
 import { InvoiceSheet, PRESETS, ART, COLS, SAMPLE, newDesign } from '../components/Invoice.jsx';
 import { readDesigns } from '../lib/designs.js';
@@ -11,7 +11,7 @@ import { useData } from '../App.jsx';
 const PARTS = { page: 'الورقة والألوان', header: 'الترويسة', meta: 'بيانات الفاتورة', table: 'الجدول', total: 'المجموع', footer: 'أسفل الفاتورة', mark: 'العلامة المائية' };
 
 export default function Designer() {
-  const { settings, refresh } = useData();
+  const { settings, ws, refresh } = useData();
   const { say, confirm } = useUI();
   const [st, setSt] = useState(() => readDesigns(settings));
   const [cur, setCur] = useState(st.active);
@@ -25,9 +25,19 @@ export default function Designer() {
   // حفظ تلقائي بعد توقف التعديل
   const persist = (next) => {
     setSt(next);
+    // النموذج المعتمد يُحفظ لكل ورشة على حدة، وقائمة النماذج مشتركة
+    if (next.active !== st.active) {
+      const { jobs, invoices, workers, ...w } = ws;
+      call('workshop_save', { item: { ...w, design_id: next.active } }).catch((e) => say(e, true));
+    }
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => call('settings_set', { data: { designs: JSON.stringify(next.list), design_active: next.active } }).then(refresh).catch((e) => say(e, true)), 500);
+    timer.current = setTimeout(() => call('settings_set', { data: { designs: JSON.stringify(next.list) } }).then(refresh).catch((e) => say(e, true)), 500);
   };
+  const moveCol = (from, to) => update((x) => {
+    const a = x.columns.findIndex((c) => c.key === from), b = x.columns.findIndex((c) => c.key === to);
+    if (a < 0 || b < 0 || a === b) return x;
+    const [c] = x.columns.splice(a, 1); x.columns.splice(b, 0, c); return x;
+  });
   const update = (fn) => persist({ ...st, list: st.list.map((x) => (x.id === d.id ? fn(structuredClone(x)) : x)) });
   const set = (path, v) => update((x) => { const k = path.split('.'); let o = x; k.slice(0, -1).forEach((p) => (o = o[p] ??= {})); o[k.at(-1)] = v; return x; });
 
@@ -44,7 +54,7 @@ export default function Designer() {
   };
   const switchTpl = (tpl) => update((x) => {
     const p = newDesign(tpl);
-    return { ...x, template: tpl, colors: p.colors, colColors: p.colColors, columns: p.columns, font: p.font,
+    return { ...x, template: tpl, layout: p.layout, heads: p.heads, colors: p.colors, colColors: p.colColors, columns: p.columns, font: p.font,
       header: { ...x.header, artLeft: p.header.artLeft, artRight: p.header.artRight }, table: { ...x.table, numbered: p.table.numbered } };
   });
 
@@ -57,7 +67,7 @@ export default function Designer() {
         <button className="btn" onClick={() => setGallery(true)}><Plus size={16} />نموذج جديد</button>
         <button className="btn btn-ghost" title="نسخ" onClick={dup}><Copy size={16} /></button>
         <button className="btn btn-ghost text-bad" title="حذف" onClick={del}><Trash2 size={16} /></button>
-        <button className={`btn ${st.active === d.id ? '' : 'btn-main'}`} disabled={st.active === d.id} onClick={() => { persist({ ...st, active: d.id }); say('اعتُمد النموذج لطباعة الفواتير وأوامر الصيانة'); }}>
+        <button className={`btn ${st.active === d.id ? '' : 'btn-main'}`} disabled={st.active === d.id} onClick={() => { persist({ ...st, active: d.id }); say(`اعتُمد النموذج لطباعة فواتير وأوامر صيانة «${ws.name}»`); }}>
           <CheckCircle2 size={16} />{st.active === d.id ? 'النموذج المعتمد' : 'اعتماد للطباعة'}
         </button>
       </>}>
@@ -68,25 +78,25 @@ export default function Designer() {
               <button key={k} onClick={() => setSel(k)} className={`tag h-7 !px-2.5 border transition ${sel === k || (k === 'table' && sel.startsWith('col:')) ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>{l}</button>
             ))}
           </div>
-          <Inspector d={d} sel={sel} set={set} update={update} switchTpl={switchTpl} setSel={setSel} />
+          <Inspector d={d} sel={sel} set={set} update={update} switchTpl={switchTpl} setSel={setSel} moveCol={moveCol} />
         </aside>
 
         <div className="flex-1 min-w-0 rounded-box border border-line overflow-auto relative" style={{ background: 'repeating-conic-gradient(var(--card) 0 25%, var(--bg) 0 50%) 0 0/22px 22px' }}>
           <div className="sticky top-0 z-10 flex items-center gap-2 px-4 py-2 text-[12.5px] text-muted bg-bg/85 backdrop-blur border-b border-line">
-            <MousePointerClick size={15} className="text-accent" />انقر على أي جزء لتحديده · الجزء المحدد: <b className="text-ink">{sel.startsWith('col:') ? `عمود «${d.columns.find((c) => `col:${c.key}` === sel)?.label}»` : PARTS[sel]}</b>
+            <MousePointerClick size={15} className="text-accent" />انقر على أي جزء لتحديده، واسحب رؤوس الأعمدة لتبديل أماكنها · الجزء المحدد: <b className="text-ink">{sel.startsWith('col:') ? `عمود «${d.columns.find((c) => `col:${c.key}` === sel)?.label}»` : PARTS[sel]}</b>
             <span className="mr-auto">يُحفظ تلقائياً</span>
           </div>
           <div className="p-6 flex justify-center">
             <div className="shadow-xl" style={{ zoom: 0.78 }}>
-              <InvoiceSheet d={d} s={settings} doc={SAMPLE} sel={sel} onSel={setSel} />
+              <InvoiceSheet d={d} s={settings} doc={SAMPLE} sel={sel} onSel={setSel} onMove={moveCol} />
             </div>
           </div>
         </div>
       </div>
 
       {gallery && (
-        <Modal title="اختر نموذجاً لتبدأ منه" onClose={() => setGallery(false)} wide>
-          <div className="grid grid-cols-3 gap-4">
+        <Modal title={`اختر نموذجاً لتبدأ منه (${Object.keys(PRESETS).length} نموذجاً)`} onClose={() => setGallery(false)} xl>
+          <div className="grid grid-cols-4 gap-4 overflow-auto pl-1">
             {Object.entries(PRESETS).map(([k, p]) => {
               const demo = newDesign(k);
               return (
@@ -151,7 +161,7 @@ function Pic({ label, value, onChange, art, onArt }) {
   );
 }
 
-function Inspector({ d, sel, set, update, switchTpl, setSel }) {
+function Inspector({ d, sel, set, update, switchTpl, setSel, moveCol }) {
   if (sel === 'page') return (
     <div className="flex flex-col gap-3.5">
       <Field label="النموذج">
@@ -251,10 +261,16 @@ function Inspector({ d, sel, set, update, switchTpl, setSel }) {
         </div>
       )}
       <div>
-        <span className="lbl">الأعمدة (من اليمين إلى اليسار)</span>
+        <span className="lbl">الأعمدة من اليمين إلى اليسار — اسحب لتغيير الترتيب</span>
         <ul className="flex flex-col gap-1">
           {d.columns.map((x, n) => (
-            <li key={x.key} className={`flex items-center gap-2 px-2 h-9 rounded-ctl border ${x.key === key ? 'border-accent' : 'border-line'}`}>
+            <li key={x.key} draggable
+              onDragStart={(e) => e.dataTransfer.setData('text/col', x.key)}
+              onDragOver={(e) => { e.preventDefault(); e.currentTarget.classList.add('!border-accent', 'bg-soft'); }}
+              onDragLeave={(e) => e.currentTarget.classList.remove('!border-accent', 'bg-soft')}
+              onDrop={(e) => { e.preventDefault(); e.currentTarget.classList.remove('!border-accent', 'bg-soft'); moveCol(e.dataTransfer.getData('text/col'), x.key); }}
+              className={`flex items-center gap-2 px-2 h-9 rounded-ctl border cursor-grab active:cursor-grabbing transition ${x.key === key ? 'border-accent' : 'border-line'}`}>
+              <GripVertical size={15} className="text-muted shrink-0" />
               <button className="flex-1 text-right" onClick={() => setSel(`col:${x.key}`)}>{x.label}</button>
               <button className="btn btn-ghost btn-sm !px-1.5" title={x.on ? 'إخفاء' : 'إظهار'} onClick={() => set(`columns.${n}.on`, !x.on)}>{x.on ? <Eye size={15} /> : <EyeOff size={15} className="text-muted" />}</button>
             </li>

@@ -158,7 +158,7 @@ export function MachineForm({ item, onClose, onSaved }) {
 /* ---------- السجل التاريخي للآلية ---------- */
 
 function MachineHistory({ id, onClose }) {
-  const { go, settings } = useData();
+  const { go, settings, workshops } = useData();
   const [d] = useLoad(() => call('machine_get', { id }), [id]);
   const [tab, setTab] = useState('log');
   const [open, setOpen] = useState({});
@@ -224,6 +224,7 @@ function MachineHistory({ id, onClose }) {
                     <I size={17} className={e.type === 'job' ? 'text-accent' : 'text-good'} />
                     <span className="num text-muted w-24">{dmy(e.date)}</span>
                     <span className="font-semibold flex-1 truncate">{e.title}</span>
+                    {workshops.length > 1 && e.x.wsn && <span className="tag bg-raise border border-line text-muted !text-[11.5px]">{e.x.wsn}</span>}
                     <span className="num text-muted text-[12.5px]">{e.no}</span>
                     <span className="num font-bold w-28 text-left">{money(e.total)}</span>
                     <ChevronDown size={16} className={`text-muted transition ${on ? 'rotate-180' : ''}`} />
