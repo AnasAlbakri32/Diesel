@@ -89,12 +89,16 @@ const label = (b) => b.textContent.trim();
  */
 export function Modal({ title, onClose, children, footer, wide, xl, onSave, onPrint }) {
   const foot = useRef(null);
+  const box = useRef(null);
   const me = useRef({});
   const cb = useRef({});
   cb.current = { onClose, onSave, onPrint };
   useEffect(() => {
     const id = me.current;
     stack.push(id);
+    // زر خارج النافذة يبقى مركّزاً بعد فتحها فيلتقط Enter؛ نحرّر التركيز ليصل Enter إلى النافذة
+    const a = document.activeElement;
+    if (a && a !== document.body && !box.current?.contains(a)) a.blur?.();
     const k = (e) => {
       if (stack[stack.length - 1] !== id) return;
       const t = e.target;
@@ -117,7 +121,7 @@ export function Modal({ title, onClose, children, footer, wide, xl, onSave, onPr
   }, []);
   return createPortal(
     <div className="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] flex items-center justify-center p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`box !bg-bg pop flex flex-col max-h-full w-full ${xl ? 'max-w-[1400px] h-full' : wide ? 'max-w-5xl' : 'max-w-xl'}`}>
+      <div ref={box} className={`box !bg-bg pop flex flex-col max-h-full w-full ${xl ? 'max-w-[1400px] h-full' : wide ? 'max-w-5xl' : 'max-w-xl'}`}>
         <div className="flex items-center justify-between px-5 py-3 border-b border-line">
           <h2 className="text-[17px] font-bold">{title}</h2>
           <button className="btn btn-ghost btn-sm !px-2" onClick={onClose} aria-label="إغلاق" title="إغلاق (Esc)"><X size={18} /></button>

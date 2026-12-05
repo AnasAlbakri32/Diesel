@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Plus, Cog, Pencil, Trash2, History, ImagePlus } from 'lucide-react';
+import { Plus, Cog, Pencil, Trash2, History, ImagePlus, Truck, X, Check } from 'lucide-react';
+import { MachineThumb } from './Machines.jsx';
 import { Page, SearchBox, Select, Modal, Field, Input, Area, Empty, useLoad, useUI } from '../components/ui.jsx';
 import { call } from '../lib/api.js';
 import { money, qty, dmy } from '../lib/fmt.js';
@@ -73,7 +74,9 @@ function PartForm({ item, onClose, onSaved }) {
   const [p, setP] = useState({ ...item });
   const [fits, setFits] = useState(() => JSON.parse(item.type_ids || '[]'));
   const [mids, setMids] = useState(() => JSON.parse(item.machine_ids || '[]'));
-  const [mq, setMq] = useState('');
+  // الربط إما بأنواع الآليات أو بآلات ومعدات محددة
+  const [by, setBy] = useState(() => (JSON.parse(item.machine_ids || '[]').length ? 'machines' : 'types'));
+  const [pick, setPick] = useState(false);
   const [machines] = useLoad(() => call('machines_list', { f: {} }), []);
   const set = (k) => (e) => setP({ ...p, [k]: e.target.value });
   const toggle = (id) => setFits(fits.includes(id) ? fits.filter((x) => x !== id) : [...fits, id]);
@@ -82,7 +85,8 @@ function PartForm({ item, onClose, onSaved }) {
     if (!p.name?.trim()) return say('اكتب اسم القطعة', true);
     const n = (k) => +p[k] || 0;
     const { cat, types, type_ids, machines: _m, machine_ids, ...clean } = p;
-    call('part_save', { item: { ...clean, category_id: n('category_id') || null, cost: n('cost'), price: n('price'), qty: n('qty'), min_qty: n('min_qty') }, fits, machines: mids })
+    call('part_save', { item: { ...clean, category_id: n('category_id') || null, cost: n('cost'), price: n('price'), qty: n('qty'), min_qty: n('min_qty') },
+      fits: by === 'types' ? fits : [], machines: by === 'machines' ? mids : [] })
       .then(() => { say('حُفظت القطعة'); onSaved(); }).catch((e) => say(e, true));
   };
   return (
@@ -106,30 +110,82 @@ function PartForm({ item, onClose, onSaved }) {
         <Field label="سعر الكلفة"><Input type="number" value={p.cost} onChange={set('cost')} /></Field>
         <Field label="سعر البيع"><Input type="number" value={p.price} onChange={set('price')} /></Field>
         <div className="flex items-end pb-2 text-[13px] text-muted">{margin !== null && <>هامش الربح <b className={`mr-1 num ${margin < 0 ? 'text-bad' : 'text-good'}`}>{margin}%</b></>}</div>
-        <div className="col-span-4">
-          <span className="lbl">تناسب أنواع الآليات (اتركها فارغة إذا كانت القطعة عامة)</span>
-          <div className="flex flex-wrap gap-2">
-            {types.length === 0 && <span className="text-muted text-[13px]">أضف أنواع الآليات من صفحة البيانات الأساسية</span>}
-            {types.map((t) => (
-              <button key={t.id} type="button" onClick={() => toggle(t.id)}
-                className={`tag border h-8 !px-3.5 transition ${fits.includes(t.id) ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>{t.name}</button>
-            ))}
+        <div className="col-span-4 box !shadow-none p-3 flex flex-col gap-2.5">
+          <div className="flex items-center gap-3">
+            <span className="font-semibold text-[13.5px]">تناسب هذه القطعة</span>
+            <div className="inline-flex p-0.5 gap-0.5 rounded-ctl bg-card border border-line">
+              {[['types', 'أنواع آليات'], ['machines', 'آلات ومعدات محددة']].map(([k, l]) => (
+                <button key={k} type="button" onClick={() => setBy(k)} className={`h-7 px-3 rounded-[6px] text-[12.5px] ${by === k ? 'bg-raise shadow-sm text-accent font-semibold' : 'text-muted'}`}>{l}</button>))}
+            </div>
+            <span className="text-[12px] text-muted">اترك الاختيار فارغاً إذا كانت القطعة عامة</span>
           </div>
-        </div>
-        <div className="col-span-4">
-          <span className="lbl flex justify-between"><span>تناسب آليات ومعدات محددة</span><span className="num">{mids.length} محددة</span></span>
-          <input className="ctl !h-8 mb-2" placeholder="ابحث باسم الآلية أو المعدة أو رقمها" value={mq} onChange={(e) => setMq(e.target.value)} />
-          <div className="flex flex-wrap gap-2 max-h-32 overflow-auto">
-            {machines?.length === 0 && <span className="text-muted text-[13px]">لا توجد آليات أو معدات مضافة</span>}
-            {machines?.filter((m) => mids.includes(m.id) || !mq || [m.name, m.code, m.type_name].some((x) => (x || '').includes(mq))).map((m) => (
-              <button key={m.id} type="button" onClick={() => setMids(mids.includes(m.id) ? mids.filter((x) => x !== m.id) : [...mids, m.id])}
-                className={`tag border h-8 !px-3.5 transition ${mids.includes(m.id) ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>
-                {m.name}{m.code ? ` — ${m.code}` : ''}{m.type_name ? <span className="opacity-70 mr-1">({m.type_name})</span> : null}
-              </button>
-            ))}
-          </div>
+          {by === 'types' ? (
+            <div className="flex flex-wrap gap-2">
+              {types.length === 0 && <span className="text-muted text-[13px]">أضف أنواع الآليات من صفحة البيانات الأساسية</span>}
+              {types.map((t) => (
+                <button key={t.id} type="button" onClick={() => toggle(t.id)}
+                  className={`tag border h-8 !px-3.5 transition ${fits.includes(t.id) ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>{t.name}</button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-main" onClick={() => setPick(true)}><Truck size={16} />اختيار الآلات والمعدات ({mids.length})</button>
+              {machines?.filter((m) => mids.includes(m.id)).map((m) => (
+                <span key={m.id} className="tag bg-soft border border-line h-8 !px-3">{m.name}{m.code ? ` — ${m.code}` : ''}
+                  <button type="button" className="text-muted hover:text-bad mr-1" onClick={() => setMids(mids.filter((x) => x !== m.id))}><X size={13} /></button></span>
+              ))}
+            </div>
+          )}
         </div>
         <Field label="ملاحظات" className="col-span-4"><Area rows={2} value={p.notes} onChange={set('notes')} /></Field>
+      </div>
+      {pick && <PickMachines list={machines ?? []} value={mids} onClose={() => setPick(false)} onDone={(v) => { setMids(v); setPick(false); }} />}
+    </Modal>
+  );
+}
+
+/** شاشة مستقلة لاختيار الآلات والمعدات المناسبة للقطعة: بطاقات مع بحث وتحديد متعدد */
+function PickMachines({ list, value, onClose, onDone }) {
+  const { types } = useData();
+  const [sel, setSel] = useState(value);
+  const [q, setQ] = useState('');
+  const [type, setType] = useState(0);
+  const shown = list.filter((m) => (!type || m.type_id === type) && (!q || [m.name, m.code, m.serial, m.plate, m.type_name, m.customer].some((x) => (x || '').includes(q))));
+  const flip = (id) => setSel(sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]);
+  return (
+    <Modal xl title="اختيار الآلات والمعدات المناسبة للقطعة" onClose={onClose}
+      footer={<>
+        <button className="btn btn-main" onClick={() => onDone(sel)}><Check size={16} />اعتماد ({sel.length})</button>
+        <button className="btn" onClick={() => setSel([...new Set([...sel, ...shown.map((m) => m.id)])])}>تحديد الظاهر</button>
+        <button className="btn" onClick={() => setSel([])}>إلغاء التحديد</button>
+        <button className="btn btn-x" onClick={onClose}>إغلاق</button>
+      </>}>
+      <div className="flex gap-2 items-center mb-3 shrink-0">
+        <div className="flex-1"><SearchBox value={q} onChange={setQ} placeholder="اسم الآلة أو المعدة، رقمها، الشاصي، اللوحة، المالك" /></div>
+        <select className="ctl !w-48" value={type} onChange={(e) => setType(+e.target.value)}>
+          <option value={0}>كل الأنواع</option>{types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </div>
+      <div className="flex-1 min-h-0 overflow-auto">
+        {shown.length === 0 ? <Empty icon={Truck} text="لا توجد آلات أو معدات مطابقة" /> : (
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-3">
+            {shown.map((m) => {
+              const on = sel.includes(m.id);
+              return (
+                <button key={m.id} type="button" onClick={() => flip(m.id)} onMouseDown={(e) => e.preventDefault()}
+                  className={`relative box !shadow-none p-2.5 text-right flex flex-col gap-2 transition hover:!border-accent ${on ? '!border-accent !bg-soft ring-2 ring-accent/30' : ''}`}>
+                  <span className={`absolute top-2 left-2 z-10 w-6 h-6 rounded-full grid place-items-center border ${on ? 'bg-accent border-accent text-accent-ink' : 'bg-raise border-line'}`}>{on && <Check size={14} />}</span>
+                  <MachineThumb m={m} h="h-24" />
+                  <span className="px-1 min-w-0">
+                    <span className="block font-semibold truncate">{m.name}</span>
+                    <span className="block text-[12.5px] text-muted truncate">{[m.type_name, m.code && `رقم ${m.code}`].filter(Boolean).join(' · ') || '—'}</span>
+                    <span className="block text-[12px] text-muted truncate">{m.customer || 'بدون مالك'}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </Modal>
   );
