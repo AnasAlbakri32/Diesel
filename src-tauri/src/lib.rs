@@ -208,6 +208,18 @@ fn machine_delete(s: S, id: i64) -> R<()> {
 
 /* ---------- قطع الغيار ---------- */
 
+/// كل آلية مع قطع الغيار المرتبطة بنوعها وأسعارها
+#[tauri::command]
+fn machine_parts(s: S, f: Value) -> R<Vec<Value>> {
+    rows(&lock(&s), "SELECT m.id machine_id, mt.name type_name, m.name machine, m.code machine_code, m.serial, m.brand machine_brand, m.model, m.year, m.plate, c.name customer,
+        p.id part_id, p.code part_code, p.name part, pc.name category, p.brand, p.unit, p.price, p.cost, p.qty, p.location
+        FROM machines m JOIN machine_types mt ON mt.id=m.type_id JOIN part_fits f ON f.type_id=m.type_id JOIN parts p ON p.id=f.part_id
+        LEFT JOIN part_categories pc ON pc.id=p.category_id LEFT JOIN customers c ON c.id=m.customer_id
+        WHERE (?1='' OR m.name LIKE '%'||?1||'%' OR m.code LIKE '%'||?1||'%' OR p.name LIKE '%'||?1||'%' OR p.code LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%')
+          AND (?2=0 OR m.type_id=?2) AND (?3=0 OR m.id=?3)
+        ORDER BY mt.name, m.name, m.id, p.name", params![q(&f, "q"), id(&f, "type_id"), id(&f, "machine_id")])
+}
+
 #[tauri::command]
 fn parts_list(s: S, f: Value) -> R<Vec<Value>> {
     rows(&lock(&s), "SELECT p.*, pc.name cat,
@@ -1017,7 +1029,7 @@ pub fn run() {
             customers_list, customer_save, customer_delete, machines_list, machine_get, machine_save, machine_delete,
             parts_list, part_save, part_delete, part_prices, jobs_list, job_get, job_save, job_delete,
             invoices_list, invoice_get, invoice_save, invoice_delete, dashboard,
-            statement_source, statements_list, statement_get, statement_save, statement_delete, pdf_save,
+            machine_parts, statement_source, statements_list, statement_get, statement_save, statement_delete, pdf_save,
             return_source, return_docs, returns_list, return_save, works_list, work_delete, doc_notes,
             workers_list, worker_save, worker_ids, worker_delete, worker_entries, entry_save, entry_delete,
             workshops_list, workshop_save, workshop_delete, workshop_use, designs_get, designs_set, ui_zoom, exec_report,

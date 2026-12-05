@@ -1,5 +1,5 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutGrid, Truck, Cog, Wrench, ReceiptText, FileSpreadsheet, Database, Settings, HardHat, Palette, ChevronDown, Check, Building2, Wallet, Users, LogOut, KeyRound, ScrollText, PanelRightClose, PanelRightOpen } from 'lucide-react';
+import { LayoutGrid, Truck, Cog, Wrench, ReceiptText, FileSpreadsheet, Database, Settings, HardHat, Palette, ChevronDown, Check, Building2, Wallet, Users, LogOut, KeyRound, ScrollText, PanelRightClose, PanelRightOpen, Boxes } from 'lucide-react';
 import { UIProvider, phonesText, Modal, Field, useUI } from './components/ui.jsx';
 import { Splash, Login, WorkshopPick } from './components/Gate.jsx';
 import { call } from './lib/api.js';
@@ -23,6 +23,7 @@ const pages = {
   workers: { label: 'أجور العمال', icon: HardHat, C: lazy(() => import('./pages/Workers.jsx')) },
   expenses: { label: 'المصاريف', icon: Wallet, C: lazy(() => import('./pages/Expenses.jsx')) },
   reports: { label: 'التقارير', icon: FileSpreadsheet, C: lazy(() => import('./pages/Reports.jsx')) },
+  machineParts: { label: 'قطع الآليات', icon: Boxes, mod: 'parts', C: lazy(() => import('./pages/MachineParts.jsx')) },
   statements: { label: 'الكشوفات', icon: ScrollText, C: lazy(() => import('./pages/Statements.jsx')) },
   designer: { label: 'تصميم الفواتير', icon: Palette, C: lazy(() => import('./pages/Designer.jsx')), min: 2 },
   base: { label: 'البيانات الأساسية', icon: Database, C: lazy(() => import('./pages/BaseData.jsx')) },
@@ -34,7 +35,7 @@ const pages = {
 const GROUPS = [
   ['', ['home']],
   ['العمليات اليومية', ['jobs', 'sales', 'statements']],
-  ['السجلات', ['machines', 'parts', 'base']],
+  ['السجلات', ['machines', 'parts', 'machineParts', 'base']],
   ['المالية والتقارير', ['workers', 'expenses', 'reports']],
   ['النظام', ['designer', 'settings', 'users']],
 ];
@@ -111,7 +112,7 @@ function Main({ user, can, logout }) {
   useEffect(() => { refresh(); }, [refresh]);
   useEffect(() => { if (d && opening) { const t = setTimeout(() => setOpening(false), 1300); return () => clearTimeout(t); } }, [d, opening]);
 
-  const allowedPage = (id) => (pages[id].admin ? user.role === 'admin' : can(id, pages[id].min ?? 1));
+  const allowedPage = (id) => (pages[id].admin ? user.role === 'admin' : can(pages[id].mod ?? id, pages[id].min ?? 1));
   const go = (id, arg) => setPage(allowedPage(id) ? { id, arg } : { id: 'home' });
   useEffect(() => { applyGate(can, page.id); }, [can, page.id]);
 
@@ -189,7 +190,7 @@ function Main({ user, can, logout }) {
             <button onClick={() => setMenu(menu === 'user' ? null : 'user')} title={user.name} className={`w-full flex items-center gap-3 p-1.5 rounded-box side-hover text-right ${mini ? 'justify-center' : ''}`}>
               <span className="w-9 h-9 rounded-full grid place-items-center text-white font-bold head shrink-0" style={{ background: user.color || 'var(--accent)' }}>{user.name.trim()[0]}</span>
               {!mini && <span className="min-w-0 flex-1"><span className="block font-semibold text-[13.5px] truncate">{user.name}</span>
-                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.11.0</span></span>}
+                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.12.0</span></span>}
             </button>
             <button onClick={toggleMini} title={mini ? 'فتح القائمة (Ctrl+B)' : 'غلق القائمة (Ctrl+B)'} className={`flex items-center gap-2 h-8 rounded-ctl side-hover text-[12.5px] opacity-75 hover:opacity-100 ${mini ? 'justify-center' : 'px-3'}`}>
               {mini ? <PanelRightOpen size={17} /> : <><PanelRightClose size={17} />غلق القائمة</>}

@@ -89,6 +89,8 @@ const api = {
       .map(([name, price, doc], i) => ({ src: `l:${i}`, dk: `job:${doc}`, doc, date: '2026-11-2' + i, name, price, warranty: '3|m', type_name: i ? 'شفل' : 'حفارة', machine: i ? 'كاتربلر 966H' : 'كوماتسو PC200', machine_code: i ? '88' : '125' })),
     docs: [['sale', 'INV-0021', 512000, 0], ['sale', 'INV-0019', 95000, 50000], ['sale', 'INV-0023', 45000, 0], ['job', 'JOB-0031', 100000, 0], ['job', 'JOB-0033', 150000, 0], ['job', 'JOB-0034', 75000, 25000]]
       .map(([kind, doc, total, settled]) => ({ dk: `${kind}:${doc}`, kind, doc, date: '2026-11-15', total, settled, due: total - settled, discount: 0, type_name: 'حفارة', machine: 'كوماتسو PC200', machine_code: '125' })) }),
+  machine_parts: () => [['حفارة', 'كوماتسو PC200', '125', 'فلتر زيت', 32000], ['حفارة', 'كوماتسو PC200', '125', 'سير مروحة', 15000], ['شفل', 'كاتربلر 966H', '88', 'فلتر هواء', 45000]]
+    .map(([type_name, machine, machine_code, part, price], i) => ({ machine_id: machine_code, part_id: i, type_name, machine, machine_code, part, price, unit: 'قطعة', qty: 4 })),
   works_list: () => [['تبديل فلتر وتغيير زيت الهيدروليك', 60000, '3|m', 14], ['فحص ضغط المضخة', 40000, '', 9], ['تبديل سيلات جك الذراع', 100000, '6|m', 7], ['صيانة البخاخات وتنظيفها', 150000, '1|m', 5], ['ضبط صمامات المحرك', 75000, '', 4], ['لحام قاعدة الذراع', 120000, '', 2]]
     .map(([work, amount, warranty, uses], id) => ({ id, work, amount, warranty, uses })),
   return_docs: () => [{ kind: 'sale', id: 1, no: 'INV-0021', date: '2026-11-22', total: 480000, customer: 'شركة الرافدين للمقاولات', machine: 'شفل كاتربلر 966H' }, { kind: 'job', id: 3, no: 'JOB-0031', date: '2026-11-20', total: 100000, customer: 'مديرية بلدية الكوت', machine: 'حفارة كوماتسو' }],
