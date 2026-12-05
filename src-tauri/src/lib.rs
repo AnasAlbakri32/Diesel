@@ -192,7 +192,7 @@ fn machine_get(s: S, id: i64) -> R<Value> {
         let vid = v["id"].as_i64().unwrap_or(0);
         v["items"] = json!(rows(&c, "SELECT name,origin,unit,qty,price,cost,warranty FROM invoice_items WHERE invoice_id=?1 ORDER BY id", [vid])?);
     }
-    let fits = rows(&c, "SELECT p.id,p.code,p.name,p.price,p.qty FROM parts p JOIN part_fits f ON f.part_id=p.id WHERE f.type_id=?1 ORDER BY p.name", [m["type_id"].as_i64().unwrap_or(0)])?;
+    let fits = rows(&c, &format!("SELECT p.id,p.code,p.name,p.price,p.qty FROM parts p, machines m WHERE m.id=?1 AND {FITS} ORDER BY p.name"), [id])?;
     Ok(json!({ "machine": m, "jobs": jobs, "invoices": invoices, "fits": fits }))
 }
 
@@ -208,23 +208,28 @@ fn machine_delete(s: S, id: i64) -> R<()> {
 
 /* ---------- قطع الغيار ---------- */
 
-/// كل آلية مع قطع الغيار المرتبطة بنوعها وأسعارها
+/// القطعة تناسب الآلية إذا رُبطت بنوعها أو بالآلية نفسها مباشرة
+const FITS: &str = "(EXISTS(SELECT 1 FROM part_fits x WHERE x.part_id=p.id AND x.type_id=m.type_id) OR EXISTS(SELECT 1 FROM machine_fits y WHERE y.part_id=p.id AND y.machine_id=m.id))";
+
+/// كل آلية أو معدة مع قطع الغيار المرتبطة بها أو بنوعها وأسعارها
 #[tauri::command]
 fn machine_parts(s: S, f: Value) -> R<Vec<Value>> {
-    rows(&lock(&s), "SELECT m.id machine_id, mt.name type_name, m.name machine, m.code machine_code, m.serial, m.brand machine_brand, m.model, m.year, m.plate, c.name customer,
+    rows(&lock(&s), &format!("SELECT m.id machine_id, mt.name type_name, m.name machine, m.code machine_code, m.serial, m.brand machine_brand, m.model, m.year, m.plate, c.name customer,
         p.id part_id, p.code part_code, p.name part, pc.name category, p.brand, p.unit, p.price, p.cost, p.qty, p.location
-        FROM machines m JOIN machine_types mt ON mt.id=m.type_id JOIN part_fits f ON f.type_id=m.type_id JOIN parts p ON p.id=f.part_id
+        FROM machines m LEFT JOIN machine_types mt ON mt.id=m.type_id JOIN parts p ON {FITS}
         LEFT JOIN part_categories pc ON pc.id=p.category_id LEFT JOIN customers c ON c.id=m.customer_id
         WHERE (?1='' OR m.name LIKE '%'||?1||'%' OR m.code LIKE '%'||?1||'%' OR p.name LIKE '%'||?1||'%' OR p.code LIKE '%'||?1||'%' OR c.name LIKE '%'||?1||'%')
           AND (?2=0 OR m.type_id=?2) AND (?3=0 OR m.id=?3)
-        ORDER BY mt.name, m.name, m.id, p.name", params![q(&f, "q"), id(&f, "type_id"), id(&f, "machine_id")])
+        ORDER BY mt.name, m.name, m.id, p.name"), params![q(&f, "q"), id(&f, "type_id"), id(&f, "machine_id")])
 }
 
 #[tauri::command]
 fn parts_list(s: S, f: Value) -> R<Vec<Value>> {
     rows(&lock(&s), "SELECT p.*, pc.name cat,
         (SELECT group_concat(mt.name,'، ') FROM part_fits x JOIN machine_types mt ON mt.id=x.type_id WHERE x.part_id=p.id) types,
-        (SELECT json_group_array(type_id) FROM part_fits WHERE part_id=p.id) type_ids
+        (SELECT json_group_array(type_id) FROM part_fits WHERE part_id=p.id) type_ids,
+        (SELECT group_concat(m.name,'، ') FROM machine_fits y JOIN machines m ON m.id=y.machine_id WHERE y.part_id=p.id) machines,
+        (SELECT json_group_array(machine_id) FROM machine_fits WHERE part_id=p.id) machine_ids
         FROM parts p LEFT JOIN part_categories pc ON pc.id=p.category_id
         WHERE (?1='' OR p.name LIKE '%'||?1||'%' OR p.code LIKE '%'||?1||'%' OR p.brand LIKE '%'||?1||'%')
         AND (?2=0 OR p.category_id=?2)
@@ -234,7 +239,7 @@ fn parts_list(s: S, f: Value) -> R<Vec<Value>> {
 }
 
 #[tauri::command]
-fn part_save(s: S, item: Value, fits: Vec<i64>) -> R<i64> {
+fn part_save(s: S, item: Value, fits: Vec<i64>, machines: Option<Vec<i64>>) -> R<i64> {
     let mut c = lock(&s);
     let tx = c.transaction().map_err(e)?;
     let old = match item["id"].as_i64() {
@@ -249,6 +254,13 @@ fn part_save(s: S, item: Value, fits: Vec<i64>) -> R<i64> {
     tx.execute("DELETE FROM part_fits WHERE part_id=?1", [pid]).map_err(e)?;
     for t in fits {
         tx.execute("INSERT OR IGNORE INTO part_fits VALUES(?1,?2)", [pid, t]).map_err(e)?;
+    }
+    // ربط القطعة بآليات ومعدات محددة إضافة إلى أنواعها
+    if let Some(ms) = machines {
+        tx.execute("DELETE FROM machine_fits WHERE part_id=?1", [pid]).map_err(e)?;
+        for m in ms {
+            tx.execute("INSERT OR IGNORE INTO machine_fits VALUES(?1,?2)", [pid, m]).map_err(e)?;
+        }
     }
     tx.commit().map_err(e)?;
     Ok(pid)

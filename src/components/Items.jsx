@@ -9,7 +9,8 @@ import { WarrantyInput } from './Warranty.jsx';
  * جدول بنود المواد. القطع المناسبة لنوع الآلية تظهر أولاً.
  * في فواتير التجهيز (free) يمكن كتابة مادة غير موجودة في المخزن مع منشئها ووحدة قياسها.
  */
-export default function Items({ items, onChange, typeId, free }) {
+export default function Items({ items, onChange, typeId, machineId, free }) {
+  const fitsP = (p) => (typeId && JSON.parse(p.type_ids || '[]').includes(+typeId)) || (machineId && JSON.parse(p.machine_ids || '[]').includes(+machineId));
   const [parts] = useLoad(() => call('parts_list', { f: {} }), []);
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
@@ -17,10 +18,10 @@ export default function Items({ items, onChange, typeId, free }) {
   const found = useMemo(() => {
     if (!parts || !q.trim()) return [];
     const s = q.trim().toLowerCase();
-    const fit = (p) => (typeId && JSON.parse(p.type_ids || '[]').includes(+typeId) ? 0 : 1);
+    const fit = (p) => (fitsP(p) ? 0 : 1);
     return parts.filter((p) => p.name.toLowerCase().includes(s) || (p.code || '').toLowerCase().includes(s))
       .sort((a, b) => fit(a) - fit(b)).slice(0, 8);
-  }, [parts, q, typeId]);
+  }, [parts, q, typeId, machineId]);
 
   const add = (p) => {
     const i = items.findIndex((x) => x.part_id === p.id);
@@ -47,7 +48,7 @@ export default function Items({ items, onChange, typeId, free }) {
         {(found.length > 0 || (free && q.trim())) && (
           <ul className="absolute z-20 top-full mt-1 inset-x-0 box !bg-raise py-1 max-h-72 overflow-auto">
             {found.map((p, i) => {
-              const fits = typeId && JSON.parse(p.type_ids || '[]').includes(+typeId);
+              const fits = fitsP(p);
               return (
                 <li key={p.id} onMouseDown={() => add(p)} onMouseEnter={() => setHi(i)}
                   className={`px-4 py-2 flex items-center gap-3 cursor-pointer ${i === hi ? 'bg-soft' : ''}`}>

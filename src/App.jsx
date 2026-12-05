@@ -190,7 +190,7 @@ function Main({ user, can, logout }) {
             <button onClick={() => setMenu(menu === 'user' ? null : 'user')} title={user.name} className={`w-full flex items-center gap-3 p-1.5 rounded-box side-hover text-right ${mini ? 'justify-center' : ''}`}>
               <span className="w-9 h-9 rounded-full grid place-items-center text-white font-bold head shrink-0" style={{ background: user.color || 'var(--accent)' }}>{user.name.trim()[0]}</span>
               {!mini && <span className="min-w-0 flex-1"><span className="block font-semibold text-[13.5px] truncate">{user.name}</span>
-                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.12.0</span></span>}
+                <span className="block text-[11.5px] text-muted">{ROLES[user.role]?.name || 'مستخدم'} · الإصدار 1.13.0</span></span>}
             </button>
             <button onClick={toggleMini} title={mini ? 'فتح القائمة (Ctrl+B)' : 'غلق القائمة (Ctrl+B)'} className={`flex items-center gap-2 h-8 rounded-ctl side-hover text-[12.5px] opacity-75 hover:opacity-100 ${mini ? 'justify-center' : 'px-3'}`}>
               {mini ? <PanelRightOpen size={17} /> : <><PanelRightClose size={17} />غلق القائمة</>}

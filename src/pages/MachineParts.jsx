@@ -40,7 +40,7 @@ export default function MachineParts() {
   );
 
   return (
-    <Page title="قطع الآليات" sub="كل آلية مع قطع الغيار المرتبطة بنوعها وأسعارها"
+    <Page title="قطع الآليات" sub="كل آلية ومعدة مع قطع الغيار المرتبطة بها أو بنوعها وأسعارها"
       actions={<>
         <button className="btn" data-print disabled={!rows?.length} onClick={() => print()}><Printer size={16} />طباعة</button>
         <button className="btn" disabled={!rows?.length} onClick={() => print(true)}><FileDown size={16} />PDF</button>
@@ -68,7 +68,7 @@ export default function MachineParts() {
         </div>
       </div>
       <div className="box flex-1 min-h-0 overflow-auto">
-        {rows?.length === 0 ? <Empty icon={Boxes} text="لا توجد قطع مرتبطة بأنواع الآليات. اربط القطع بأنواع الآليات من صفحة قطع الغيار" /> : (
+        {rows?.length === 0 ? <Empty icon={Boxes} text="لا توجد قطع مرتبطة بالآليات. اربط القطع بالآليات والمعدات أو بأنواعها من صفحة قطع الغيار" /> : (
           <table className="grid-t">
             <thead className="sticky top-0 z-10"><tr><th className="w-12">ت</th>{ordered.map(([k, l]) => <th key={k}>{l}</th>)}</tr></thead>
             <tbody>{rows?.map((r, i) => {

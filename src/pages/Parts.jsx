@@ -45,7 +45,7 @@ export default function Parts() {
                     {p.image ? <img src={p.image} alt="" className="w-9 h-9 rounded-ctl object-cover" /> : <span className="w-9 h-9 rounded-ctl bg-soft grid place-items-center"><Cog size={16} className="text-accent/60" /></span>}
                     <span>{p.name}{p.brand && <span className="block text-[12px] text-muted font-normal">{p.brand}</span>}</span></span></td>
                   <td>{p.cat || <span className="text-muted">—</span>}</td>
-                  <td className="text-[13px] text-muted max-w-52 truncate" title={p.types}>{p.types || 'عامة'}</td>
+                  <td className="text-[13px] text-muted max-w-52 truncate" title={[p.types, p.machines].filter(Boolean).join('، ')}>{[p.types, p.machines].filter(Boolean).join('، ') || 'عامة'}</td>
                   <td className="num"><span className={p.qty <= p.min_qty ? 'text-bad font-semibold' : ''}>{qty(p.qty)}</span> <span className="text-muted text-[12px]">{p.unit}</span></td>
                   <td className="num text-muted">{money(p.cost)}</td>
                   <td className="num font-semibold">{money(p.price)}</td>
@@ -72,14 +72,17 @@ function PartForm({ item, onClose, onSaved }) {
   const { say } = useUI();
   const [p, setP] = useState({ ...item });
   const [fits, setFits] = useState(() => JSON.parse(item.type_ids || '[]'));
+  const [mids, setMids] = useState(() => JSON.parse(item.machine_ids || '[]'));
+  const [mq, setMq] = useState('');
+  const [machines] = useLoad(() => call('machines_list', { f: {} }), []);
   const set = (k) => (e) => setP({ ...p, [k]: e.target.value });
   const toggle = (id) => setFits(fits.includes(id) ? fits.filter((x) => x !== id) : [...fits, id]);
   const margin = p.cost > 0 ? Math.round(((p.price - p.cost) / p.cost) * 100) : null;
   const save = () => {
     if (!p.name?.trim()) return say('اكتب اسم القطعة', true);
     const n = (k) => +p[k] || 0;
-    const { cat, types, type_ids, ...clean } = p;
-    call('part_save', { item: { ...clean, category_id: n('category_id') || null, cost: n('cost'), price: n('price'), qty: n('qty'), min_qty: n('min_qty') }, fits })
+    const { cat, types, type_ids, machines: _m, machine_ids, ...clean } = p;
+    call('part_save', { item: { ...clean, category_id: n('category_id') || null, cost: n('cost'), price: n('price'), qty: n('qty'), min_qty: n('min_qty') }, fits, machines: mids })
       .then(() => { say('حُفظت القطعة'); onSaved(); }).catch((e) => say(e, true));
   };
   return (
@@ -110,6 +113,19 @@ function PartForm({ item, onClose, onSaved }) {
             {types.map((t) => (
               <button key={t.id} type="button" onClick={() => toggle(t.id)}
                 className={`tag border h-8 !px-3.5 transition ${fits.includes(t.id) ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>{t.name}</button>
+            ))}
+          </div>
+        </div>
+        <div className="col-span-4">
+          <span className="lbl flex justify-between"><span>تناسب آليات ومعدات محددة</span><span className="num">{mids.length} محددة</span></span>
+          <input className="ctl !h-8 mb-2" placeholder="ابحث باسم الآلية أو المعدة أو رقمها" value={mq} onChange={(e) => setMq(e.target.value)} />
+          <div className="flex flex-wrap gap-2 max-h-32 overflow-auto">
+            {machines?.length === 0 && <span className="text-muted text-[13px]">لا توجد آليات أو معدات مضافة</span>}
+            {machines?.filter((m) => mids.includes(m.id) || !mq || [m.name, m.code, m.type_name].some((x) => (x || '').includes(mq))).map((m) => (
+              <button key={m.id} type="button" onClick={() => setMids(mids.includes(m.id) ? mids.filter((x) => x !== m.id) : [...mids, m.id])}
+                className={`tag border h-8 !px-3.5 transition ${mids.includes(m.id) ? 'bg-accent text-accent-ink border-transparent' : 'border-line text-muted hover:text-ink'}`}>
+                {m.name}{m.code ? ` — ${m.code}` : ''}{m.type_name ? <span className="opacity-70 mr-1">({m.type_name})</span> : null}
+              </button>
             ))}
           </div>
         </div>

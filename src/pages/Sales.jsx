@@ -191,13 +191,13 @@ function InvoiceEditor({ init, onClose, onSaved, onConvert, onReturn }) {
       <div className="flex-1 min-h-0 flex gap-3">
         <section className="w-[44%] shrink-0 flex flex-col min-h-0">
           <h3 className="font-bold mb-2 flex items-center gap-2">المواد<span className="text-muted font-normal text-[12.5px]">انقر على البطاقة أو اسحبها إلى الفاتورة</span></h3>
-          <Catalog onAdd={add} typeId={mach?.type_id} />
+          <Catalog onAdd={add} typeId={mach?.type_id} machineId={mach?.id} />
         </section>
         <section className={`flex-1 min-w-0 flex flex-col gap-3 min-h-0 rounded-box transition ${over ? 'ring-2 ring-accent ring-offset-4 ring-offset-bg' : ''}`}
           onDragOver={(e) => { if (e.dataTransfer.types.includes('text/part')) { e.preventDefault(); setOver(true); } }}
           onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget) && setOver(false)} onDrop={drop}>
           <div className="flex-1 min-h-0 overflow-auto">
-            <Items items={items} onChange={setItems} typeId={mach?.type_id} free />
+            <Items items={items} onChange={setItems} typeId={mach?.type_id} machineId={mach?.id} free />
             {over && <div className="mt-3 h-16 rounded-box border-2 border-dashed border-accent grid place-items-center text-accent font-semibold">أفلت المادة هنا لإضافتها</div>}
           </div>
           <div className="flex items-end gap-3 justify-between box !shadow-none p-4 shrink-0">

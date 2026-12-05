@@ -30,6 +30,10 @@ CREATE TABLE IF NOT EXISTS part_fits(
   part_id INTEGER REFERENCES parts(id) ON DELETE CASCADE,
   type_id INTEGER REFERENCES machine_types(id) ON DELETE CASCADE,
   PRIMARY KEY(part_id, type_id));
+CREATE TABLE IF NOT EXISTS machine_fits(
+  part_id INTEGER REFERENCES parts(id) ON DELETE CASCADE,
+  machine_id INTEGER REFERENCES machines(id) ON DELETE CASCADE,
+  PRIMARY KEY(part_id, machine_id));
 CREATE TABLE IF NOT EXISTS part_prices(
   id INTEGER PRIMARY KEY, part_id INTEGER REFERENCES parts(id) ON DELETE CASCADE,
   date TEXT, cost REAL, price REAL);

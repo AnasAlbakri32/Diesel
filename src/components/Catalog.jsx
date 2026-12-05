@@ -6,15 +6,15 @@ import { money } from '../lib/fmt.js';
 import { useData } from '../App.jsx';
 
 /** بطاقات المواد: النقر يضيف المادة، ويمكن سحب البطاقة وإفلاتها على جدول الفاتورة */
-export default function Catalog({ onAdd, typeId }) {
+export default function Catalog({ onAdd, typeId, machineId }) {
   const { cats } = useData();
   const [parts] = useLoad(() => call('parts_list', { f: {} }), []);
   const [cat, setCat] = useState(0);
   const [q, setQ] = useState('');
-  const fits = (p) => typeId && JSON.parse(p.type_ids || '[]').includes(+typeId);
+  const fits = (p) => (typeId && JSON.parse(p.type_ids || '[]').includes(+typeId)) || (machineId && JSON.parse(p.machine_ids || '[]').includes(+machineId));
   const shown = useMemo(() => (parts ?? [])
     .filter((p) => (!cat || p.category_id === cat) && (!q || p.name.includes(q) || (p.code || '').includes(q) || (p.brand || '').includes(q)))
-    .sort((a, b) => (fits(b) ? 1 : 0) - (fits(a) ? 1 : 0)), [parts, cat, q, typeId]); // eslint-disable-line
+    .sort((a, b) => (fits(b) ? 1 : 0) - (fits(a) ? 1 : 0)), [parts, cat, q, typeId, machineId]); // eslint-disable-line
 
   return (
     <div className="flex flex-col gap-3 min-h-0 h-full">
